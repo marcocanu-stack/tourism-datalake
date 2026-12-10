@@ -1,0 +1,23 @@
+name: tourism_datalake
+version: "0.1.0"
+config-version: 2
+profile: tourism_datalake
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+vars:
+  # radice dei dati: ./data in locale, s3://<bucket> su R2
+  data_root: "{{ env_var('DATA_ROOT', '../data') }}"
+
+models:
+  tourism_datalake:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: external
+      +format: parquet

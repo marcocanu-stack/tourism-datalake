@@ -1,0 +1,5 @@
+codice,nome,livello,codice_padre
+058091,Roma,comune,058
+058,Roma,provincia,12
+12,Lazio,regione,IT
+IT,Italia,paese,

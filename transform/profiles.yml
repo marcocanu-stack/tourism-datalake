@@ -1,0 +1,19 @@
+tourism_datalake:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: ../data/warehouse.duckdb
+      extensions: [httpfs, parquet]
+      external_root: ../data/gold
+    r2:
+      type: duckdb
+      path: ":memory:"
+      extensions: [httpfs, parquet]
+      external_root: "{{ env_var('DATA_ROOT') }}/gold"
+      settings:
+        s3_endpoint: "{{ env_var('R2_ENDPOINT_HOST', '') }}"
+        s3_access_key_id: "{{ env_var('R2_ACCESS_KEY_ID', '') }}"
+        s3_secret_access_key: "{{ env_var('R2_SECRET_ACCESS_KEY', '') }}"
+        s3_region: auto
+        s3_url_style: path

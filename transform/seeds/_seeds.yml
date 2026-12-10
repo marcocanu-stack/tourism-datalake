@@ -1,0 +1,22 @@
+version: 2
+
+seeds:
+  - name: cluster_ricettivi
+    description: >
+      Mappa le tipologie ricettive Istat sui cluster del cruscotto (4-5 stelle, 1-3 stelle,
+      locazioni, open-air, collettivo). I codici tipologia (TODO) vanno allineati ai codici della fonte Istat
+      e la classificazione va confermata con il cliente.
+    columns:
+      - name: cluster
+        tests:
+          - accepted_values:
+              values: ["4-5 stelle", "1-3 stelle", "locazioni", "open-air", "collettivo"]
+  - name: territori
+    description: Gerarchia dei territori (comune, provincia, regione, paese). Da estendere con NUTS3 e città europee.
+    config:
+      column_types:
+        codice: varchar
+        codice_padre: varchar
+    columns:
+      - name: codice
+        tests: [unique, not_null]

@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+data/
+transform/target/
+transform/dbt_packages/
+transform/logs/
+dashboard/node_modules/
+dashboard/.evidence/
+dashboard/build/

@@ -1,0 +1,43 @@
+name: pipeline
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"   # ogni lunedì alle 04:17 UTC
+  workflow_dispatch: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATA_ROOT: ${{ secrets.DATA_ROOT }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
+      R2_ENDPOINT_HOST: ${{ secrets.R2_ENDPOINT_HOST }}
+      HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Installa dipendenze
+        run: uv sync --extra dev
+
+      - name: Test
+        run: uv run pytest
+
+      - name: Acquisizione
+        run: uv run python -m ingestion.run --all
+
+      - name: Trasformazioni
+        working-directory: transform
+        run: |
+          uv run dbt deps || true
+          uv run dbt build --target r2 --profiles-dir .
+
+      - name: Segnala esecuzione a healthchecks.io
+        if: success() && env.HEALTHCHECK_URL != ''
+        run: curl -fsS -m 10 --retry 3 "$HEALTHCHECK_URL"
+
+      # TODO: build e deploy del cruscotto Evidence su Cloudflare Pages

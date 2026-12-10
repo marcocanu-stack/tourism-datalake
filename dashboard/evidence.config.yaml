@@ -1,0 +1,68 @@
+# Tema "Roma" per il cruscotto Evidence.
+# Struttura secondo il formato tema di Evidence open source (blocco `theme` in evidence.config.yaml).
+# Le versioni più recenti di Evidence usano invece un file theme.yaml separato con chiavi simili
+# (colors, colorPalettes, colorScales): il subagent dashboard-builder deve verificare il formato
+# della versione installata e adattare questo file. I valori dei colori restano quelli sotto.
+# Razionale e regole d'uso: THEME.md
+
+appearance:
+  default: light
+  switcher: true
+
+theme:
+  colors:
+    primary:            # rosso pompeiano: link, pulsanti, elementi attivi
+      light: '#8C2620'
+      dark: '#E0574F'
+    accent:             # ocra romana: evidenze, non per il testo
+      light: '#C27C0E'
+      dark: '#C98F2A'
+    base:               # travertino (chiaro) / basalto dei sampietrini (scuro)
+      light: '#FBF8F3'
+      dark: '#1C1A17'
+    info:
+      light: '#2A5FA8'
+      dark: '#5B8FD6'
+    positive:
+      light: '#1F6E43'
+      dark: '#3FA068'
+    warning:
+      light: '#9A6408'
+      dark: '#D9A03A'
+    negative:
+      light: '#9E2A22'
+      dark: '#E5675F'
+
+  # Palette categoriale: ordine fisso, mai ciclata. Validata con il validatore della skill dataviz:
+  # chiaro su #FBF8F3 e scuro su #1C1A17 superano tutti i controlli (daltonismo, luminosità, contrasto).
+  # Oltre 8 serie: raggruppare in "Altro" o usare piccoli multipli.
+  colorPalettes:
+    default:
+      light:
+        - '#B0302A'   # 1 rosso pompeiano
+        - '#2A5FA8'   # 2 blu lapislazzuli
+        - '#C27C0E'   # 3 ocra romana
+        - '#2E7D4F'   # 4 verde pino domestico
+        - '#7A3B8C'   # 5 porpora imperiale
+        - '#E06A3A'   # 6 terracotta
+        - '#3F8FCC'   # 7 azzurro cielo
+        - '#C8507A'   # 8 rosa antico
+      dark:
+        - '#E0574F'
+        - '#5B8FD6'
+        - '#C98F2A'
+        - '#2F8A57'
+        - '#A974B8'
+        - '#E07448'
+        - '#4FA0D8'
+        - '#D06590'
+
+  # Scala sequenziale (heatmap, mappe): un solo colore, dal travertino al rosso pompeiano.
+  colorScales:
+    default:
+      light: ['#F6E3DC', '#8C2620']
+      dark: ['#2A1F1C', '#E0574F']
+    # Divergente (variazioni +/-): blu Tevere e rosso con punto neutro grigio travertino.
+    diverging:
+      light: ['#2A5FA8', '#E4DCCF', '#B0302A']
+      dark: ['#5B8FD6', '#3A352F', '#E0574F']
