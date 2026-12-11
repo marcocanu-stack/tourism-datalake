@@ -1,15 +1,9 @@
 codice_tipologia,descrizione,macro,cluster
-TODO,Alberghi 5 stelle e 5 stelle lusso,alberghiero,4-5 stelle
-TODO,Alberghi 4 stelle,alberghiero,4-5 stelle
-TODO,Alberghi 3 stelle,alberghiero,1-3 stelle
-TODO,Alberghi 2 stelle,alberghiero,1-3 stelle
-TODO,Alberghi 1 stella,alberghiero,1-3 stelle
-TODO,Residenze turistico-alberghiere,alberghiero,1-3 stelle
-TODO,Campeggi e villaggi turistici,extra-alberghiero,open-air
-TODO,Alloggi in affitto gestiti in forma imprenditoriale,extra-alberghiero,locazioni
-TODO,Agriturismi,extra-alberghiero,collettivo
-TODO,Ostelli per la gioventù,extra-alberghiero,collettivo
-TODO,Case per ferie,extra-alberghiero,collettivo
-TODO,Rifugi di montagna,extra-alberghiero,collettivo
-TODO,Bed and breakfast,extra-alberghiero,locazioni
-TODO,Altri esercizi ricettivi,extra-alberghiero,collettivo
+4_5_5P_STARSHOTELS,"Alberghi 5 stelle, 5 stelle lusso e 4 stelle",alberghiero,4-5 stelle
+3_STARSHOTELS_RES,Alberghi 3 stelle e residenze turistico-alberghiere,alberghiero,1-3 stelle
+1_2_STARSHOTELS,Alberghi 2 stelle e 1 stella,alberghiero,1-3 stelle
+CAMP_VILL,Campeggi e villaggi turistici,extra-alberghiero,open-air
+DWELLINGS,Alloggi in affitto (imprenditoriali; dal 2025 anche non imprenditoriali),extra-alberghiero,locazioni
+BNB,Bed and breakfast,extra-alberghiero,locazioni
+FARMHOUSES,Agriturismi,extra-alberghiero,collettivo
+OTHERACC,"Altri esercizi ricettivi (ostelli, case per ferie, rifugi, altri n.a.c.)",extra-alberghiero,collettivo

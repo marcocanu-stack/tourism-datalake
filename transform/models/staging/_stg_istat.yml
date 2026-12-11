@@ -1,0 +1,151 @@
+version: 2
+
+# Staging Istat: solo rinomina, tipizzazione e pulizia; tutte le righe di tutti gli snapshot.
+# Convenzione: obs_status '-' (fenomeno assente) → obs_value = 0; '(*)' (segreto statistico) → obs_value nullo.
+
+models:
+  - name: stg_istat__movimento_clienti_annuale
+    description: >
+      Arrivi (AR) e presenze (NI) annuali della provincia di Roma dall'API SDMX (dataflow DF_DCSC_TUR_9), 2008→.
+      Righe filtrate su freq = 'A'. Incroci disponibili: tipologie foglia solo × {WORLD, IT, WRL_X_ITA};
+      paesi e gruppi solo × {ALL, HOTELLIKE, OTHER}.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [snapshot_date, territory_sdmx_code, measure_code, adjustment_code, accommodation_code, nace_activity_code, market_code, locality_type_code, urbanization_degree_code, coastal_area_code, size_by_rooms_code, time_period]
+    columns:
+      - name: frequency
+        tests: [{accepted_values: {arguments: {values: ["A"]}}}]
+      - name: territory_sdmx_code
+        tests: [not_null]
+      - name: measure_code
+        description: AR = arrivi, NI = presenze (notti).
+        tests: [not_null, {accepted_values: {arguments: {values: ["AR", "NI"]}}}]
+      - name: accommodation_code
+        tests:
+          - not_null
+          - relationships: {arguments: {to: ref('tipologie_ricettive'), field: codice_tipologia}}
+      - name: market_code
+        tests:
+          - not_null
+          - relationships: {arguments: {to: ref('mercati'), field: codice_sdmx}}
+      - name: year
+        tests: [not_null]
+      - name: obs_value
+        description: Valore osservato; 0 se obs_status = '-', nullo se oscurato.
+      - name: fonte
+        tests: [not_null]
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: stg_istat__movimento_clienti_mensile
+    description: >
+      Arrivi e presenze mensili della provincia di Roma dall'API SDMX (DF_DCSC_TUR_3), 2008-01→.
+      Righe filtrate su freq = 'M'. {ALL, HOTELLIKE, OTHER} × {IT, WRL_X_ITA}; WORLD solo dal 2016-01.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [snapshot_date, territory_sdmx_code, measure_code, adjustment_code, accommodation_code, nace_activity_code, market_code, locality_type_code, urbanization_degree_code, coastal_area_code, size_by_rooms_code, time_period]
+    columns:
+      - name: frequency
+        tests: [{accepted_values: {arguments: {values: ["M"]}}}]
+      - name: measure_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["AR", "NI"]}}}]
+      - name: accommodation_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["ALL", "HOTELLIKE", "OTHER"]}}}]
+      - name: market_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["WORLD", "IT", "WRL_X_ITA"]}}}]
+      - name: year
+        tests: [not_null]
+      - name: month
+        tests: [not_null, {between: {arguments: {min_value: 1, max_value: 12}}}]
+      - name: fonte
+        tests: [not_null]
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: stg_istat__movimento_clienti_comunale_annuale
+    description: >
+      Arrivi e presenze annuali del comune di Roma (058091) dal file ZIP Istat per comune, 2014→.
+      `istat_flag`: (a) discontinuità enti intermedi, (b) modifica amministrativa, (c) sisma 2016,
+      (d) dato non trasmesso, (e) stima, (f) rottura di serie 2025 (CIN / locazioni non imprenditoriali).
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [snapshot_date, year, measure_code, accommodation_code, market_code]
+    columns:
+      - name: municipality_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["058091"]}}}]
+      - name: istat_flag
+        tests: [{accepted_values: {arguments: {values: ["(a)", "(b)", "(c)", "(d)", "(e)", "(f)"]}}}]
+      - name: measure_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["AR", "NI"]}}}]
+      - name: accommodation_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["ALL", "HOTELLIKE", "OTHER"]}}}]
+      - name: market_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["WORLD", "IT", "WRL_X_ITA"]}}}]
+      - name: year
+        tests: [not_null]
+      - name: fonte
+        tests: [not_null]
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: stg_istat__movimento_clienti_comunale_mensile
+    description: >
+      Arrivi e presenze mensili del comune di Roma dal file ZIP Istat per comune (solo ultimi 4 anni, 2022-01→),
+      solo totale esercizi × totale clienti.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [snapshot_date, time_period, measure_code, accommodation_code, market_code]
+    columns:
+      - name: municipality_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["058091"]}}}]
+      - name: istat_flag
+        tests: [{accepted_values: {arguments: {values: ["(a)", "(b)", "(c)", "(d)", "(e)", "(f)"]}}}]
+      - name: measure_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["AR", "NI"]}}}]
+      - name: accommodation_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["ALL"]}}}]
+      - name: market_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["WORLD"]}}}]
+      - name: month
+        tests: [not_null, {between: {arguments: {min_value: 1, max_value: 12}}}]
+      - name: fonte
+        tests: [not_null]
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: stg_istat__movimento_clienti_provinciale_paese_tipologia
+    description: >
+      Arrivi e presenze annuali della provincia di Roma (codice Istat 058) per paese/regione di residenza ×
+      7 tipologie raggruppate, dal file ZIP Istat, 2019→. È l'unico incrocio paese × tipologia disponibile.
+      `residence_istat_code`: 000 totale, 888 estero, 999 Italia, 901–922 regioni, altri = paesi.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [snapshot_date, year, residence_istat_code, measure_code, accommodation_code]
+    columns:
+      - name: province_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["058"]}}}]
+      - name: residence_istat_code
+        tests:
+          - not_null
+          - relationships: {arguments: {to: ref('mercati'), field: codice_istat}}
+      - name: measure_code
+        tests: [not_null, {accepted_values: {arguments: {values: ["AR", "NI"]}}}]
+      - name: accommodation_code
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["ALL", "4_5_5P_STARSHOTELS", "3_STARSHOTELS_RES", "1_2_STARSHOTELS", "CAMP_VILL", "DWELLINGS", "OTHER_X_CAMP_DWELL"]
+      - name: obs_status
+        tests: [{accepted_values: {arguments: {values: ["(*)", "-"]}}}]
+      - name: year
+        tests: [not_null]
+      - name: fonte
+        tests: [not_null]
+      - name: snapshot_date
+        tests: [not_null]

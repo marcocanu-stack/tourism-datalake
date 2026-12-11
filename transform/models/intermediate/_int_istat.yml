@@ -1,0 +1,104 @@
+version: 2
+
+models:
+  - name: int_istat__movimento
+    description: >
+      Fatto armonizzato del movimento dei clienti Istat per Roma (comune 058091 e provincia 058), dall'ultimo
+      snapshot di ciascuna tabella bronze. Una riga = dataset × territorio × periodo × mercato × tipologia × misura.
+      Codici armonizzati sui seed: territorio (territori.codice: l'SDMX ITE43 diventa 058), mercato
+      (mercati.codice_mercato: i codici Istat a 3 cifre del file provinciale diventano codici SDMX/ISO o IT_<regione>),
+      tipologia (tipologie_ricettive). Il totale mensile provinciale WORLD è ricalcolato come IT + WRL_X_ITA
+      (is_derived = true) perché l'SDMX lo pubblica solo dal 2016. Le stesse grandezze possono comparire in più
+      dataset (es. provincia × paese × ALL in sdmx_annuale e in provinciale_paese_tipologia): i marts scelgono il dataset,
+      non sommare mai tra dataset diversi.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [dataset, territory_code, period_key, market_code, accommodation_code, measure]
+    columns:
+      - name: dataset
+        description: Tabella bronze di origine.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["sdmx_annuale", "sdmx_mensile", "comunale_annuale", "comunale_mensile", "provinciale_paese_tipologia"]
+      - name: territory_code
+        description: Codice Istat del territorio (058091 comune di Roma, 058 provincia di Roma).
+        tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('territori'), field: codice}
+      - name: territory_level
+        tests:
+          - accepted_values:
+              arguments: {values: ["comune", "provincia"]}
+      - name: period_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ["anno", "mese"]}
+      - name: year
+        tests: [not_null]
+      - name: month
+        description: Mese (1-12) per i dati mensili, nullo per gli annuali.
+      - name: period_key
+        description: AAAA per gli annuali, AAAA-MM per i mensili.
+        tests: [not_null]
+      - name: market_code
+        tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('mercati'), field: codice_mercato}
+      - name: accommodation_code
+        tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('tipologie_ricettive'), field: codice_tipologia}
+      - name: measure
+        tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ["arrivi", "presenze"]}
+      - name: obs_value
+        description: Valore (0 se fenomeno assente, nullo se oscurato per segreto statistico).
+      - name: istat_flag
+        description: Flag comunale Istat (a)-(f), solo per i dataset comunali.
+      - name: is_derived
+        description: true se la riga è calcolata (totale mensile WORLD = IT + WRL_X_ITA).
+        tests: [not_null]
+      - name: is_series_break
+        description: >
+          Rottura di serie. Regole: anno {{ var('cin_break_year') }} per ALL, OTHER e DWELLINGS (CIN, locazioni non
+          imprenditoriali incluse); anno {{ var('bnb_break_year') }} per BNB e OTHERACC nell'SDMX annuale (B&B prima
+          negli altri esercizi); anno {{ var('reclass_break_year') }} (riclassificazione delle tipologie: 1-2 stelle −41%,
+          DWELLINGS da 0,38 a 2,3 milioni, OTHERACC quasi doppio; nel comune l'extra-alberghiero da 2,9 a 5,0 milioni)
+          per tutte le tipologie foglia e macro della provincia (non ALL) e per ALL/HOTELLIKE/OTHER del comune;
+          flag comunali Istat (a) e (f) (tutto l'anno, annuale e mensile); per i gruppi di paesi diffusi solo da un
+          certo anno (mercati.disponibile_dal), quell'anno.
+        tests: [not_null]
+      - name: series_break_reason
+        description: Motivo della rottura di serie.
+      - name: is_imputed
+        description: >
+          Valore imputato: per la provincia di Roma (SDMX annuale e mensile) negli anni
+          {{ var('imputed_start_year') }}-{{ var('imputed_end_year') }} Istat replica l'ultimo anno disponibile
+          (alberghi identici 2009-2013, extra-alberghiero identico 2010-2014, WORLD 2010 = 2009 + 21 presenze).
+          Le righe sono tenute: decide il cliente se mostrarle.
+        tests: [not_null]
+      - name: is_provisional
+        description: >
+          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (regola in docs/fonti.md).
+        tests: [not_null]
+      - name: is_repeated_value
+        description: >
+          Valore identico (e > 0) al periodo precedente (anno prima o stesso mese dell'anno prima). Indicatore di
+          supporto: il blocco imputato completo è in is_imputed.
+        tests: [not_null]
+      - name: fonte
+        tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ["istat"]}
+      - name: snapshot_date
+        tests: [not_null]

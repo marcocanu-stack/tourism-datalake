@@ -5,7 +5,14 @@ tourism_datalake:
       type: duckdb
       path: ../data/warehouse.duckdb
       extensions: [httpfs, parquet]
-      external_root: ../data/gold
+      # "local://" passa le scritture dei marts (materialized: external) da fsspec con auto_mkdir,
+      # così ../data/gold viene creata se manca (DuckDB da solo non crea le cartelle).
+      # Nota: le viste dei marts nel file warehouse.duckdb puntano a local://; fuori da dbt leggere
+      # direttamente i file ../data/gold/<modello>.parquet.
+      external_root: local://../data/gold
+      filesystems:
+        - fs: local
+          auto_mkdir: true
     r2:
       type: duckdb
       path: ":memory:"

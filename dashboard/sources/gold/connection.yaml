@@ -1,0 +1,7 @@
+# Sorgente DuckDB in memoria: legge solo le tabelle gold (marts dbt) in Parquet.
+# Il percorso dei Parquet è in initialize.sql, generato da scripts/configure-gold-source.mjs
+# (variabile d'ambiente GOLD_DATA_PATH; default ../data/gold).
+name: gold
+type: duckdb
+options:
+  filename: ':memory:'

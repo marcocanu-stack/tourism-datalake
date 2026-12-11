@@ -13,11 +13,15 @@ Requisiti di dettaglio: `docs/requisiti.md`.
 - Costo di esercizio ~€0/mese. Niente warehouse sempre accesi, niente Airflow/Snowflake/Databricks.
 - Orchestrazione: GitHub Actions con cron (`.github/workflows/pipeline.yml`).
 - Storage: Cloudflare R2 (S3-compatible). In locale si usa `./data/`.
+  Provvisorio (dal 2026-12-11): R2 non è ancora configurato; la CI rigenera i dati da zero nel runner
+  (target dbt `local`), quindi gli snapshot storici non si conservano tra un'esecuzione e l'altra.
 - Livelli: `raw` (file originali, immutabili) → `bronze` (Parquet) → `silver` (pulito) → `gold` (tabelle per i cruscotti).
 - Trasformazioni: dbt-core + dbt-duckdb (`transform/`).
 - Cruscotto: sito statico Evidence (`dashboard/`). Metabase solo più avanti, se servirà self-service.
 - Pilot: pagina web pubblica e navigabile, filtri su tutte le viste, tema "Roma" (`dashboard/THEME.md`).
   Privata dietro Cloudflare Access fino alla conferma del cliente, poi pubblica.
+  Provvisorio (dal 2026-12-11, da rivalutare): pubblicata su GitHub Pages, quindi PUBBLICA
+  (`https://<utente>.github.io/tourism-datalake/`). Scelta dell'utente in attesa di Cloudflare.
 - Fase 1: SOLO fonti pubbliche (Istat, Eurostat, Banca d'Italia, ENAC / Aeroporti di Roma, Roma Capitale CKAN).
   STR, OAG, City Alliance: non usarli finché non sono verificate le licenze.
 - Google Sheets: solo input manuale strutturato (stime, classificazioni). Nessun calcolo nei fogli.

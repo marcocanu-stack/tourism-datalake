@@ -1,0 +1,583 @@
+version: 2
+
+# Tabelle gold alimentate dal movimento dei clienti Istat. Scritte in Parquet in <external_root>/<modello>.parquet.
+# Colonne comuni: fonte (sempre 'istat'), snapshot_date (data dell'ultimo aggiornamento dei dati usati),
+# is_series_break / series_break_reason (rotture di serie: CIN dal 2025, B&B separati dal 2011),
+# is_repeated_value (valore identico al periodo precedente: dati 2009-2014 della provincia ripetuti da Istat).
+
+models:
+  - name: mart_monthly_nights_yoy
+    description: >
+      Sezione 1 (situazione anno in corso) e 3a (presenze mensili). Presenze e arrivi mensili, con stesso mese
+      dell'anno precedente e variazione tendenziale (valore mese / stesso mese anno precedente − 1).
+      Provincia di Roma dal 2008-01 (SDMX): residenza (totale/italiani/stranieri) × comparto
+      (totale/alberghiero/extra-alberghiero); il totale residenza è IT + WRL_X_ITA. Comune di Roma solo
+      totale × totale dal 2022-01 (Istat non pubblica di più a livello comunale mensile).
+      `is_last_available_year` / `is_year_before_last_available` indicano l'ultimo anno disponibile per il
+      territorio e quello precedente: NON coincidono con l'anno solare in corso. Per Roma (provincia e comune)
+      l'ultimo anno disponibile è oggi il 2025: i mensili provvisori 2026 (gennaio-ottobre, obs_status 'p')
+      Istat li pubblica nel dataflow TUR_3 solo per l'Italia (REF_AREA = IT), non per ITE4 né per ITE43.
+      Nel comune il flag Istat (a) vale per tutto il 2023 (es. gennaio 2023 su gennaio 2022 = +145,5%) ed è
+      segnalato come rottura di serie, come il flag (f) del 2025.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [territory_code, year, month, residence_group, accommodation_macro]
+    columns:
+      - name: territory_code
+        description: 058091 comune di Roma, 058 provincia di Roma.
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["058091", "058"]}}
+      - name: territory_level
+        tests: [not_null]
+      - name: year
+        tests: [not_null]
+      - name: month
+        tests:
+          - not_null
+          - between: {arguments: {min_value: 1, max_value: 12}}
+      - name: period_key
+        description: AAAA-MM.
+        tests: [not_null]
+      - name: residence_group
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["totale", "italiani", "stranieri"]}}
+      - name: accommodation_macro
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["totale", "alberghiero", "extra-alberghiero"]}}
+      - name: nights
+        description: Presenze (notti) del mese.
+        tests:
+          - not_null
+          - between: {arguments: {min_value: 0}}
+      - name: nights_prev_year
+        description: Presenze dello stesso mese dell'anno precedente.
+      - name: nights_yoy_change
+        description: Variazione tendenziale delle presenze (frazione, 0.1 = +10%).
+        tests:
+          - between: {arguments: {min_value: -1, max_value: 100}}
+      - name: arrivals
+        description: Arrivi del mese.
+        tests:
+          - between: {arguments: {min_value: 0}}
+      - name: arrivals_prev_year
+      - name: arrivals_yoy_change
+        description: Variazione tendenziale degli arrivi.
+      - name: average_stay
+        description: Permanenza media = presenze / arrivi.
+        tests:
+          - between: {arguments: {min_value: 0, max_value: 60}}
+      - name: is_last_available_year
+        description: Ultimo anno con dati per il territorio (non l'anno solare in corso).
+        tests: [not_null]
+      - name: is_year_before_last_available
+        description: Anno precedente all'ultimo disponibile.
+        tests: [not_null]
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: is_imputed
+        description: >
+          Valore imputato da Istat (provincia di Roma {{ var('imputed_start_year') }}-{{ var('imputed_end_year') }}:
+          Istat replica l'ultimo anno disponibile). Righe tenute, decide il cliente se mostrarle.
+        tests: [not_null]
+      - name: is_change_imputed
+        description: true se la variazione / il contributo usa un valore imputato (anno corrente o anno precedente).
+        tests: [not_null]
+      - name: is_repeated_value
+        tests: [not_null]
+      - name: is_provisional
+        description: >
+          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
+          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+        tests: [not_null]
+      - name: istat_flag
+        description: Flag comunale Istat (a)-(f), solo per il comune.
+      - name: dataset
+        tests: [not_null]
+      - name: fonte
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["istat"]}}
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_annual_volumes
+    description: >
+      Sezioni 3a/3b. Arrivi, presenze, permanenza media (presenze / arrivi), variazioni annue e numeri indice
+      (valore / valore anno base × 100, anno base = var index_base_year) per territorio × anno × mercato.
+      Comune di Roma dal 2014: solo totale/italiani/stranieri. Provincia di Roma dal 2008: aggregati, paesi e
+      gruppi residui SDMX; dal 2019 anche regioni italiane di residenza e Ucraina (file provinciale per provenienza).
+      Per sommare mercati senza doppi conteggi usare solo `is_partition = true` (o un livello alla volta); i livelli
+      paese_dettaglio (Ucraina, già dentro EUR_OTH, che nel 2019-2023 le è uguale) e regione_dettaglio (già dentro
+      IT) non vanno mai sommati agli altri. EU ed EUR_NEU sono gli aggregati Istat a composizione variabile: l'EU
+      comprende il Regno Unito fino al 2024 (differenza con la somma dei paesi UE del seed = UK nel 2013-2024,
+      UK − Croazia nel 2008-2012, zero dal 2025), mentre il seed mette UK sotto EUR_NEU: non ricostruirli sommando
+      i figli (`children_sum_to_total` = false). AME_N_OTH e OCE_OTH sono nulli prima del 2014 (gruppi non diffusi).
+      Stima dell'anno corrente non disponibile (Istat pubblica i dati annuali definitivi con circa 6 mesi di ritardo).
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [territory_code, year, market_code]
+    columns:
+      - name: territory_code
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["058091", "058"]}}
+      - name: territory_level
+        tests: [not_null]
+      - name: year
+        tests: [not_null]
+      - name: market_code
+        tests:
+          - not_null
+          - relationships: {arguments: {to: ref('mercati'), field: codice_mercato}}
+      - name: market_name
+        tests: [not_null]
+      - name: market_level
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["aggregato", "paese", "gruppo", "paese_dettaglio", "regione_dettaglio"]}}
+      - name: residence_group
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["totale", "italiani", "stranieri"]}}
+      - name: macro_area
+        description: Macro-area del cruscotto (da confermare con il cliente).
+        tests: [not_null]
+      - name: parent_market_code
+      - name: is_partition
+        description: true se il mercato fa parte della partizione del totale (Italia + paesi esteri + gruppi residui).
+        tests: [not_null]
+      - name: children_sum_to_total
+        description: >
+          true se la somma dei mercati figli (parent_market_code) dà esattamente questo mercato; false per EU,
+          EUR_NEU ed EUR_OTH (non ricostruibili dai figli); nullo per i mercati senza figli.
+      - name: arrivals
+        description: Arrivi (nulli solo per i gruppi non ancora diffusi da Istat, vedi mercati.disponibile_dal).
+        tests:
+          - between: {arguments: {min_value: 0}}
+      - name: nights
+        description: Presenze (nulle solo per i gruppi non ancora diffusi da Istat, vedi mercati.disponibile_dal).
+        tests:
+          - between: {arguments: {min_value: 0}}
+      - name: average_stay
+        description: Permanenza media = presenze / arrivi.
+        tests:
+          - between: {arguments: {min_value: 0, max_value: 60}}
+      - name: nights_yoy_change
+        description: Variazione annua delle presenze.
+      - name: arrivals_yoy_change
+        description: Variazione annua degli arrivi.
+      - name: index_base_year
+        tests: [not_null]
+      - name: nights_index
+        description: Numero indice delle presenze (anno base = 100).
+        tests:
+          - between: {arguments: {min_value: 0}}
+      - name: arrivals_index
+        description: Numero indice degli arrivi (turisti), anno base = 100.
+      - name: average_stay_index
+        description: Numero indice della permanenza media, anno base = 100.
+      - name: index_crosses_break
+        description: >
+          true se tra l'anno base dell'indice e l'anno della riga (anno base escluso) cade una rottura di serie
+          della stessa serie (2011 B&B, 2015 riclassificazione, 2025 CIN, flag comunali (a)/(f), gruppi diffusi
+          dal 2014): l'indice non è confrontabile.
+        tests: [not_null]
+      - name: index_break_reason
+        description: Anni e motivi delle rotture di serie attraversate dall'indice.
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: is_imputed
+        description: >
+          Valore imputato da Istat (provincia di Roma {{ var('imputed_start_year') }}-{{ var('imputed_end_year') }}:
+          Istat replica l'ultimo anno disponibile). Righe tenute, decide il cliente se mostrarle.
+        tests: [not_null]
+      - name: is_change_imputed
+        description: true se la variazione / il contributo usa un valore imputato (anno corrente o anno precedente).
+        tests: [not_null]
+      - name: is_repeated_value
+        tests: [not_null]
+      - name: is_provisional
+        description: >
+          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
+          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+        tests: [not_null]
+      - name: istat_flag
+        description: Flag comunale Istat (a)-(f), solo per il comune.
+      - name: dataset
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["comunale_annuale", "sdmx_annuale", "provinciale_paese_tipologia"]}}
+      - name: fonte
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["istat"]}}
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_market_growth_contribution
+    description: >
+      Sezione 3c1: mercati che spiegano la crescita delle presenze. Contributo alla crescita del mercato i =
+      Δpresenze_i / presenze_totali(t−1); la somma dei contributi di una scomposizione è la variazione totale.
+      Scomposizioni (`breakdown`): italiani_stranieri (comune dal 2015, provincia dal 2009) e mercati
+      (provincia, Italia + 47 paesi esteri + 9 gruppi residui SDMX). Per i paesi e i gruppi a livello comunale
+      il dato Istat non esiste.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [breakdown, territory_code, year, market_code]
+    columns:
+      - name: breakdown
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["italiani_stranieri", "mercati"]}}
+      - name: territory_code
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["058091", "058"]}}
+      - name: territory_level
+        tests: [not_null]
+      - name: year
+        tests: [not_null]
+      - name: market_code
+        tests:
+          - not_null
+          - relationships: {arguments: {to: ref('mercati'), field: codice_mercato}}
+      - name: market_name
+        tests: [not_null]
+      - name: market_level
+        tests: [not_null]
+      - name: residence_group
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["italiani", "stranieri"]}}
+      - name: macro_area
+        tests: [not_null]
+      - name: nights
+        tests: [not_null]
+      - name: nights_prev_year
+        tests: [not_null]
+      - name: nights_change
+        description: Δpresenze del mercato rispetto all'anno precedente.
+        tests: [not_null]
+      - name: market_growth_rate
+        description: Variazione percentuale delle presenze del mercato.
+      - name: market_share_prev_year
+        description: Quota del mercato sul totale nell'anno precedente.
+        tests:
+          - between: {arguments: {min_value: 0, max_value: 1}}
+      - name: total_nights
+        tests: [not_null]
+      - name: total_nights_prev_year
+        tests: [not_null]
+      - name: total_growth_rate
+        description: Variazione totale delle presenze (= somma dei contributi).
+      - name: growth_contribution
+        description: Contributo alla crescita (frazione del totale dell'anno precedente).
+        tests:
+          - not_null
+          - sum_equals:
+              arguments:
+                expected: any_value(total_growth_rate)
+                group_by: [breakdown, territory_code, year]
+                tolerance: 0.000001
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: is_total_series_break
+        description: true se una rottura di serie tocca un componente qualsiasi del totale dell'anno (totale e variazione totale non confrontabili).
+        tests: [not_null]
+      - name: is_imputed
+        description: >
+          Valore imputato da Istat (provincia di Roma {{ var('imputed_start_year') }}-{{ var('imputed_end_year') }}:
+          Istat replica l'ultimo anno disponibile). Righe tenute, decide il cliente se mostrarle.
+        tests: [not_null]
+      - name: is_change_imputed
+        description: true se la variazione / il contributo usa un valore imputato (anno corrente o anno precedente).
+        tests: [not_null]
+      - name: is_repeated_value
+        tests: [not_null]
+      - name: is_provisional
+        description: >
+          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
+          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+        tests: [not_null]
+      - name: dataset
+        tests: [not_null]
+      - name: fonte
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["istat"]}}
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_accommodation_clusters
+    description: >
+      Sezione 4a: presenze per cluster ricettivo (4-5 stelle, 1-3 stelle, locazioni, open-air, collettivo; seed
+      cluster_ricettivi), quota del cluster, crescita cumulata (numero indice, anno base = var index_base_year),
+      variazione e contributo del cluster alla crescita (Δpresenze_cluster / presenze_totali(t−1)).
+      Grana: anno × residenza (totale/italiani/stranieri) × cluster. Solo provincia di Roma dal 2008 (SDMX):
+      a livello comunale Istat pubblica solo alberghiero/extra-alberghiero. Il dettaglio per singolo paese × cluster
+      non esiste: vedi mart_cluster_market_specialization (gruppi di tipologie, dal 2019).
+      Attenzione: prima del 2011 i B&B sono negli altri esercizi (cluster collettivo); dal 2025 le locazioni
+      includono gli alloggi non imprenditoriali (CIN).
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [territory_code, year, residence_group, cluster]
+    columns:
+      - name: territory_code
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["058"]}}
+      - name: territory_level
+        tests: [not_null]
+      - name: year
+        tests: [not_null]
+      - name: residence_group
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["totale", "italiani", "stranieri"]}}
+      - name: cluster
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["4-5 stelle", "1-3 stelle", "locazioni", "open-air", "collettivo"]}}
+      - name: accommodation_macro
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["alberghiero", "extra-alberghiero"]}}
+      - name: nights
+        tests:
+          - not_null
+          - between: {arguments: {min_value: 0}}
+      - name: arrivals
+        tests:
+          - not_null
+          - between: {arguments: {min_value: 0}}
+      - name: average_stay
+        description: Permanenza media = presenze / arrivi.
+      - name: total_nights
+        description: Presenze totali (somma dei cluster = totale ALL).
+        tests: [not_null]
+      - name: cluster_share
+        description: Quota del cluster sulle presenze totali.
+        tests:
+          - not_null
+          - between: {arguments: {min_value: 0, max_value: 1}}
+          - sum_equals:
+              arguments:
+                expected: "1"
+                group_by: [territory_code, year, residence_group]
+                tolerance: 0.000001
+      - name: index_base_year
+        tests: [not_null]
+      - name: nights_index
+        description: Crescita cumulata delle presenze del cluster (anno base = 100).
+      - name: index_crosses_break
+        description: >
+          true se tra l'anno base dell'indice e l'anno della riga (anno base escluso) cade una rottura di serie
+          della stessa serie (2011 B&B, 2015 riclassificazione, 2025 CIN, flag comunali (a)/(f), gruppi diffusi
+          dal 2014): l'indice non è confrontabile.
+        tests: [not_null]
+      - name: index_break_reason
+        description: Anni e motivi delle rotture di serie attraversate dall'indice.
+      - name: nights_prev_year
+      - name: total_nights_prev_year
+      - name: cluster_growth_rate
+      - name: total_growth_rate
+      - name: growth_contribution
+        description: Contributo del cluster alla variazione delle presenze totali.
+        tests:
+          - sum_equals:
+              arguments:
+                expected: any_value(total_growth_rate)
+                group_by: [territory_code, year, residence_group]
+                tolerance: 0.000001
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: is_total_series_break
+        description: true se una rottura di serie tocca un componente qualsiasi del totale dell'anno (totale e variazione totale non confrontabili).
+        tests: [not_null]
+      - name: is_imputed
+        description: >
+          Valore imputato da Istat (provincia di Roma {{ var('imputed_start_year') }}-{{ var('imputed_end_year') }}:
+          Istat replica l'ultimo anno disponibile). Righe tenute, decide il cliente se mostrarle.
+        tests: [not_null]
+      - name: is_change_imputed
+        description: true se la variazione / il contributo usa un valore imputato (anno corrente o anno precedente).
+        tests: [not_null]
+      - name: is_repeated_value
+        tests: [not_null]
+      - name: is_provisional
+        description: >
+          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
+          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+        tests: [not_null]
+      - name: dataset
+        tests: [not_null]
+      - name: fonte
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["istat"]}}
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_cluster_market_specialization
+    description: >
+      Sezione 4b: specializzazione dei comparti ricettivi per mercato = quota del mercato nel gruppo / quota del
+      mercato sul totale (1 = in linea con la media; > 1 = mercato sovrarappresentato). Solo provincia di Roma
+      dal 2019, dal file provinciale per provenienza: è l'unico dato Istat che incrocia paese e tipologia, e solo
+      con 5 gruppi (4-5 stelle, 1-3 stelle, open-air, alloggi in affitto, altri extra-alberghieri = agriturismi +
+      B&B + altri esercizi). "alloggi in affitto" ≠ cluster locazioni (manca il B&B) e "altri extra-alberghieri"
+      mescola locazioni e collettivo. Mercati: totale, Italia, 21 regioni/province autonome, estero, 48 paesi;
+      nessun gruppo residuo (i paesi non elencati sono solo nel totale estero).
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [territory_code, year, market_code, accommodation_group]
+    columns:
+      - name: territory_code
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["058"]}}
+      - name: territory_level
+        tests: [not_null]
+      - name: year
+        tests: [not_null]
+      - name: market_code
+        tests:
+          - not_null
+          - relationships: {arguments: {to: ref('mercati'), field: codice_mercato}}
+      - name: market_name
+        tests: [not_null]
+      - name: market_level
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["aggregato", "paese", "paese_dettaglio", "regione_dettaglio"]}}
+      - name: residence_group
+        tests: [not_null]
+      - name: macro_area
+        tests: [not_null]
+      - name: accommodation_group
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["4-5 stelle", "1-3 stelle", "open-air", "alloggi in affitto", "altri extra-alberghieri"]}}
+      - name: nights
+        description: Presenze del mercato nel gruppo (nulle se oscurate per segreto statistico).
+      - name: market_total_nights
+      - name: group_total_nights
+      - name: grand_total_nights
+      - name: market_share_in_group
+        description: Quota del mercato sulle presenze del gruppo.
+        tests:
+          - between: {arguments: {min_value: 0, max_value: 1}}
+      - name: market_share_total
+        description: Quota del mercato sulle presenze totali.
+        tests:
+          - between: {arguments: {min_value: 0, max_value: 1}}
+      - name: group_share_in_market
+        description: Quota del gruppo sulle presenze del mercato.
+        tests:
+          - between: {arguments: {min_value: 0, max_value: 1}}
+      - name: specialization_index
+        description: Indice di specializzazione (quota nel gruppo / quota sul totale).
+        tests:
+          - between: {arguments: {min_value: 0}}
+      - name: has_suppressed_value
+        description: true se una delle tipologie del gruppo è oscurata per segreto statistico ((*)).
+        tests: [not_null]
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: is_imputed
+        description: >
+          Valore imputato da Istat (provincia di Roma {{ var('imputed_start_year') }}-{{ var('imputed_end_year') }}:
+          Istat replica l'ultimo anno disponibile). Righe tenute, decide il cliente se mostrarle.
+        tests: [not_null]
+      - name: is_repeated_value
+        tests: [not_null]
+      - name: is_provisional
+        description: >
+          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
+          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+        tests: [not_null]
+      - name: dataset
+        tests: [not_null]
+      - name: fonte
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["istat"]}}
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_concentration_hhi
+    description: >
+      Altro 4: indice di Herfindahl-Hirschman HHI = Σ (quota_i × 100)² (0-10.000) sulle presenze.
+      Dimensioni: mercati (provincia: Italia + paesi esteri + gruppi residui), mercati_esteri (provincia: solo
+      estero), mesi (provincia dal 2008, comune dal 2022; solo anni con 12 mesi), comparti (provincia: 5 cluster),
+      comparti_macro (provincia e comune: alberghiero vs extra-alberghiero). I gruppi residui contano come un solo
+      componente, quindi l'HHI sui mercati è una stima per difetto; i componenti con valore assente sono esclusi
+      (AME_N_OTH e OCE_OTH prima del 2014: 55 componenti fino al 2013, 57 dal 2014, anno marcato come rottura).
+      `is_series_break` è vero quando una rottura tocca uno dei componenti: per esempio la dimensione mesi è
+      marcata nel 2025 perché è calcolata sul totale esercizi (ALL), che dal 2025 include le locazioni non
+      imprenditoriali (CIN); comparti e comparti_macro sono marcati anche nel 2015 (riclassificazione delle
+      tipologie), comparti anche nel 2011 (B&B separati dagli altri esercizi).
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [territory_code, year, dimension]
+    columns:
+      - name: territory_code
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["058091", "058"]}}
+      - name: territory_level
+        tests: [not_null]
+      - name: year
+        tests: [not_null]
+      - name: dimension
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["mercati", "mercati_esteri", "mesi", "comparti", "comparti_macro"]}}
+      - name: n_components
+        description: Numero di componenti su cui è calcolato l'indice.
+        tests: [not_null]
+      - name: total_nights
+        tests: [not_null]
+      - name: hhi
+        description: Indice HHI (0-10.000).
+        tests:
+          - not_null
+          - between: {arguments: {min_value: 0, max_value: 10000}}
+      - name: max_component_share
+        description: Quota del componente principale.
+        tests:
+          - between: {arguments: {min_value: 0, max_value: 1}}
+      - name: max_component
+        description: Componente principale (codice mercato, mese, cluster o comparto).
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: is_imputed
+        description: >
+          Valore imputato da Istat (provincia di Roma {{ var('imputed_start_year') }}-{{ var('imputed_end_year') }}:
+          Istat replica l'ultimo anno disponibile). Righe tenute, decide il cliente se mostrarle.
+        tests: [not_null]
+      - name: is_provisional
+        description: >
+          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
+          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+        tests: [not_null]
+      - name: fonte
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["istat"]}}
+      - name: snapshot_date
+        tests: [not_null]

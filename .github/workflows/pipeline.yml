@@ -1,27 +1,48 @@
 name: pipeline
 
+# Acquisizione → trasformazioni dbt → build del cruscotto Evidence → pubblicazione su GitHub Pages.
+#
+# Configurazione provvisoria (dicembre 2026): i dati si rigenerano da zero a ogni esecuzione nel runner
+# (./data, target dbt `local`) e il cruscotto è pubblicato su GitHub Pages, quindi è PUBBLICO.
+# Quando si passerà a R2 + Cloudflare Pages/Access (vedi CLAUDE.md), ripristinare le variabili R2,
+# usare `dbt build --target r2` e sostituire il job `deploy`.
+
 on:
   schedule:
     - cron: "17 4 * * 1"   # ogni lunedì alle 04:17 UTC
+  push:
+    branches: [main]
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Una sola pubblicazione alla volta; non interrompere quella in corso.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  run:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      DATA_ROOT: ${{ secrets.DATA_ROOT }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
-      R2_ENDPOINT_HOST: ${{ secrets.R2_ENDPOINT_HOST }}
       HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+      SEND_ANONYMOUS_USAGE_STATS: "no"   # telemetria di Evidence disattivata
     steps:
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v5
 
-      - name: Installa dipendenze
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Installa dipendenze Python
         run: uv sync --extra dev
 
       - name: Test
@@ -34,10 +55,35 @@ jobs:
         working-directory: transform
         run: |
           uv run dbt deps || true
-          uv run dbt build --target r2 --profiles-dir .
+          uv run dbt build --profiles-dir .
+
+      - name: Installa dipendenze del cruscotto
+        working-directory: dashboard
+        run: npm ci
+
+      - name: Build del cruscotto
+        working-directory: dashboard
+        run: |
+          # Il sito è servito su https://<utente>.github.io/<repository>/
+          printf '\ndeployment:\n  basePath: /%s\n' "${GITHUB_REPOSITORY#*/}" >> evidence.config.yaml
+          npm run build
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dashboard/build
 
       - name: Segnala esecuzione a healthchecks.io
         if: success() && env.HEALTHCHECK_URL != ''
         run: curl -fsS -m 10 --retry 3 "$HEALTHCHECK_URL"
 
-      # TODO: build e deploy del cruscotto Evidence su Cloudflare Pages
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,9 +1,9 @@
 # Tema "Roma" per il cruscotto Evidence.
-# Struttura secondo il formato tema di Evidence open source (blocco `theme` in evidence.config.yaml).
-# Le versioni più recenti di Evidence usano invece un file theme.yaml separato con chiavi simili
-# (colors, colorPalettes, colorScales): il subagent dashboard-builder deve verificare il formato
-# della versione installata e adattare questo file. I valori dei colori restano quelli sotto.
-# Razionale e regole d'uso: THEME.md
+# Formato verificato su Evidence open source 40.1.8 (@evidence-dev/evidence, template evidence-dev/template#legacy):
+# il tema sta nel blocco `theme` di questo file (colors, colorPalettes, colorScales), validato da
+# @evidence-dev/tailwind/src/schemas. Il nuovo template "Evidence Studio" (theme.yaml separato, CLI `evidence`
+# con login) NON è usato: è un servizio ospitato, incompatibile con il sito statico da ~€0/mese.
+# Razionale e regole d'uso: THEME.md. Non aggiungere colori: i valori sono quelli di THEME.md.
 
 appearance:
   default: light
@@ -20,6 +20,19 @@ theme:
     base:               # travertino (chiaro) / basalto dei sampietrini (scuro)
       light: '#FBF8F3'
       dark: '#1C1A17'
+    # Testo, testo secondario e bordi da THEME.md ("Colori dell'interfaccia").
+    base-content:
+      light: '#2B2621'
+      dark: '#EFE9DF'
+    base-heading:
+      light: '#2B2621'
+      dark: '#EFE9DF'
+    base-content-muted:
+      light: '#6B6157'
+      dark: '#A79E92'
+    base-300:
+      light: '#E4DCCF'
+      dark: '#3A352F'
     info:
       light: '#2A5FA8'
       dark: '#5B8FD6'
@@ -32,6 +45,18 @@ theme:
     negative:
       light: '#9E2A22'
       dark: '#E5675F'
+    # Alias delle serie della palette (stessi valori di colorPalettes.default), per fissare il colore
+    # di un'entità con `seriesColors` nei grafici: Evidence risolve il nome in chiaro e in scuro.
+    serie-1: {light: '#B0302A', dark: '#E0574F'}   # rosso pompeiano – Italiani
+    serie-2: {light: '#2A5FA8', dark: '#5B8FD6'}   # blu lapislazzuli – Stranieri
+    serie-3: {light: '#C27C0E', dark: '#C98F2A'}   # ocra
+    serie-4: {light: '#2E7D4F', dark: '#2F8A57'}   # verde pino
+    serie-5: {light: '#7A3B8C', dark: '#A974B8'}   # porpora
+    serie-6: {light: '#E06A3A', dark: '#E07448'}   # terracotta
+    serie-7: {light: '#3F8FCC', dark: '#4FA0D8'}   # azzurro
+    serie-8: {light: '#C8507A', dark: '#D06590'}   # rosa antico
+    # Grigio per le serie di contorno ("una sola serie importante: il resto in grigio"): = testo secondario.
+    serie-grigio: {light: '#6B6157', dark: '#A79E92'}
 
   # Palette categoriale: ordine fisso, mai ciclata. Validata con il validatore della skill dataviz:
   # chiaro su #FBF8F3 e scuro su #1C1A17 superano tutti i controlli (daltonismo, luminosità, contrasto).
@@ -66,3 +91,10 @@ theme:
     diverging:
       light: ['#2A5FA8', '#E4DCCF', '#B0302A']
       dark: ['#5B8FD6', '#3A352F', '#E0574F']
+
+plugins:
+  components:
+    "@evidence-dev/core-components": {}
+  datasources:
+    # Solo DuckDB: legge le tabelle gold (Parquet) prodotte da dbt. Vedi sources/gold/.
+    "@evidence-dev/duckdb": {}

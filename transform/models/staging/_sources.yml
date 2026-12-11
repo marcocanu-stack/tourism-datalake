@@ -1,10 +1,24 @@
 version: 2
 
-# Le tabelle bronze sono file Parquet scritti da ingestion/.
-# Aggiungere una tabella per ogni output degli adapter (skill add-source).
+# Le tabelle bronze sono file Parquet scritti da ingestion/ in
+#   $DATA_ROOT/bronze/<fonte>/<tabella>/snapshot_date=<AAAA-MM-GG>/data.parquet
+# Una source per fonte (nome = fonte), una tabella per output dell'adapter (skill add-source).
+# external_location legge tutti gli snapshot (union_by_name per tollerare colonne aggiunte nel tempo);
+# la colonna snapshot_date è già nel file, quindi la partizione hive non viene letta.
+# Funziona sia in locale (DATA_ROOT non impostata → ../data) sia con DATA_ROOT=s3://<bucket>.
 sources:
-  - name: bronze
+  - name: istat
+    description: Istat – movimento dei clienti negli esercizi ricettivi (vedi docs/fonti.md).
     meta:
-      external_location: "{{ var('data_root') }}/bronze/{name}/*/*.parquet"
-    tables: []
-      # - name: istat/presenze_mensili
+      external_location: "read_parquet('{{ env_var('DATA_ROOT', '../data') }}/bronze/istat/{name}/*/*.parquet', union_by_name = true, hive_partitioning = false)"
+    tables:
+      - name: movimento_clienti_annuale
+        description: SDMX DF_DCSC_TUR_9, provincia di Roma (ITE43), annuale 2008→, paesi × macro-comparti e tipologie × ita/stra.
+      - name: movimento_clienti_mensile
+        description: SDMX DF_DCSC_TUR_3, provincia di Roma (ITE43), mensile 2008-01→, {ALL,HOTELLIKE,OTHER} × {IT,WRL_X_ITA} (+WORLD dal 2016).
+      - name: movimento_clienti_comunale_annuale
+        description: ZIP Istat, tutti i comuni, annuale 2014→, residenti/non residenti × totale/alberghiero/extra-alberghiero, con flag comunali (a)-(f).
+      - name: movimento_clienti_comunale_mensile
+        description: ZIP Istat, tutti i comuni, mensile ultimi 4 anni (2022-01→), solo totale esercizi × totale clienti.
+      - name: movimento_clienti_provinciale_paese_tipologia
+        description: ZIP Istat, tutte le province, annuale 2019→, paese/regione di residenza (codici Istat a 3 cifre) × 7 tipologie raggruppate.

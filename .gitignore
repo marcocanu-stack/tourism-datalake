@@ -9,3 +9,4 @@ transform/logs/
 dashboard/node_modules/
 dashboard/.evidence/
 dashboard/build/
+transform/.user.yml

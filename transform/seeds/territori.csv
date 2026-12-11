@@ -1,5 +1,5 @@
-codice,nome,livello,codice_padre
-058091,Roma,comune,058
-058,Roma,provincia,12
-12,Lazio,regione,IT
-IT,Italia,paese,
+codice,nome,livello,codice_padre,codice_sdmx
+058091,Roma,comune,058,058091
+058,Roma,provincia,12,ITE43
+12,Lazio,regione,IT,ITE4
+IT,Italia,paese,,IT

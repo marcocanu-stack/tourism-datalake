@@ -3,20 +3,131 @@ version: 2
 seeds:
   - name: cluster_ricettivi
     description: >
-      Mappa le tipologie ricettive Istat sui cluster del cruscotto (4-5 stelle, 1-3 stelle,
-      locazioni, open-air, collettivo). I codici tipologia (TODO) vanno allineati ai codici della fonte Istat
-      e la classificazione va confermata con il cliente.
+      Mappa le tipologie ricettive Istat (codelist CL_TIPO_ALLOGGIO2) sui cluster del cruscotto
+      (4-5 stelle, 1-3 stelle, locazioni, open-air, collettivo). Contiene solo i codici foglia pubblicati
+      nel movimento dei clienti provinciale, così la somma dei cluster è uguale al totale ALL senza doppi conteggi.
+      Classificazione da confermare con il cliente (in particolare BNB in locazioni e agriturismi in collettivo).
     columns:
+      - name: codice_tipologia
+        tests: [unique, not_null]
       - name: cluster
         tests:
           - accepted_values:
-              values: ["4-5 stelle", "1-3 stelle", "locazioni", "open-air", "collettivo"]
+              arguments:
+                values: ["4-5 stelle", "1-3 stelle", "locazioni", "open-air", "collettivo"]
+
+  - name: tipologie_ricettive
+    description: >
+      Gerarchia di tutti i codici di tipologia ricettiva presenti nei dati Istat: totale (ALL), macro-comparti
+      (HOTELLIKE alberghiero, OTHER extra-alberghiero), tipologie foglia e il gruppo OTHER_X_CAMP_DWELL
+      (agriturismi + B&B + altri esercizi) che compare solo nel file provinciale per provenienza.
+      `gruppo_specializzazione` è il livello di dettaglio massimo con cui il file provinciale per provenienza
+      incrocia paese e tipologia (sezione 4b): 4-5 stelle, 1-3 stelle, open-air, alloggi in affitto, altri
+      extra-alberghieri. Non coincide con i cluster per locazioni e collettivo (il B&B è nel gruppo misto).
+    columns:
+      - name: codice_tipologia
+        tests: [unique, not_null]
+      - name: livello
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["totale", "macro", "foglia", "gruppo"]
+      - name: macro
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["totale", "alberghiero", "extra-alberghiero"]
+      - name: codice_padre
+        tests:
+          - relationships:
+              arguments:
+                to: ref('tipologie_ricettive')
+                field: codice_tipologia
+      - name: gruppo_specializzazione
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["4-5 stelle", "1-3 stelle", "open-air", "alloggi in affitto", "altri extra-alberghieri"]
+
   - name: territori
-    description: Gerarchia dei territori (comune, provincia, regione, paese). Da estendere con NUTS3 e città europee.
+    description: >
+      Gerarchia dei territori (comune, provincia, regione, paese). `codice` è il codice Istat usato nei file
+      Excel/ZIP (comune 058091, provincia 058); `codice_sdmx` è il codice della codelist CL_ITTER107 usato
+      dall'API SDMX (provincia di Roma = ITE43, NUTS 2010). Da estendere con NUTS3 e città europee.
     config:
       column_types:
         codice: varchar
         codice_padre: varchar
+        codice_sdmx: varchar
     columns:
       - name: codice
         tests: [unique, not_null]
+      - name: livello
+        tests:
+          - accepted_values:
+              arguments:
+                values: ["comune", "provincia", "regione", "paese"]
+      - name: codice_sdmx
+        tests: [unique]
+
+  - name: mercati
+    description: >
+      Mercati di provenienza dei clienti. `codice_mercato` è la chiave usata nei modelli: codice SDMX (CL_ISO,
+      ISO-2 salvo UK e CH_LI) dove esiste; per l'Ucraina (solo nel file provinciale) il codice ISO; per le
+      regioni italiane di residenza `IT_<codice regione Istat>`. `codice_istat` è il codice a 3 cifre del file
+      provinciale per provenienza (000 totale, 888 estero, 999 Italia, 9xx regioni).
+      `livello`: aggregato (WORLD, IT, WRL_X_ITA, EU, EUR_NEU), paese, gruppo (residui Istat "altri paesi ..."),
+      paese_dettaglio (Ucraina: dal file provinciale, già compresa in EUR_OTH, che nel 2019-2023 le è uguale),
+      regione_dettaglio (regioni di residenza: già comprese in IT). I livelli *_dettaglio non vanno mai sommati
+      con paesi, gruppi o aggregati. `codice_padre` dà la gerarchia; `is_partizione` = true per i mercati che,
+      sommati, danno il totale senza doppi conteggi (Italia + paesi esteri e gruppi residui SDMX): usarlo per
+      contributi e HHI.
+      Attenzione EU / EUR_NEU: sono gli aggregati Istat, la cui composizione cambia nel tempo. L'EU Istat comprende
+      il Regno Unito fino al 2024 (EU Istat − somma dei paesi UE del seed = UK nel 2013-2024, UK − Croazia nel
+      2008-2012, zero dal 2025), mentre nel seed UK ha padre EUR_NEU e macro_area "Europa extra-UE" (composizione
+      fissa UE27 attuale). Per questo `somma_figli_valida` = false per EU, EUR_NEU (e EUR_OTH, il cui unico figlio
+      è l'Ucraina di dettaglio): i figli non vanno sommati per ottenere questi aggregati. `somma_figli_valida` =
+      true quando la somma dei figli dà esattamente il padre (WORLD = IT + WRL_X_ITA; WRL_X_ITA; IT = somma delle
+      regioni, dal 2019); vuoto per i mercati senza figli.
+      `disponibile_dal`: primo anno in cui Istat diffonde il gruppo (AME_N_OTH e OCE_OTH: righe assenti 2008-2011,
+      '-' nel 2012-2013); prima di quell'anno il valore è trattato come nullo, non come zero.
+      I raggruppamenti Istat sono la base: i raggruppamenti del cruscotto (macro_area) vanno confermati con il cliente.
+    config:
+      column_types:
+        codice_istat: varchar
+        is_partizione: boolean
+        disponibile_dal: integer
+        somma_figli_valida: boolean
+    columns:
+      - name: codice_mercato
+        tests: [unique, not_null]
+      - name: codice_sdmx
+        tests: [unique]
+      - name: codice_istat
+        tests: [unique]
+      - name: livello
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["aggregato", "paese", "gruppo", "paese_dettaglio", "regione_dettaglio"]
+      - name: residenza
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["totale", "italiani", "stranieri"]
+      - name: macro_area
+        tests: [not_null]
+      - name: codice_padre
+        tests:
+          - relationships:
+              arguments:
+                to: ref('mercati')
+                field: codice_mercato
+      - name: is_partizione
+        tests: [not_null]
+      - name: disponibile_dal
+      - name: somma_figli_valida

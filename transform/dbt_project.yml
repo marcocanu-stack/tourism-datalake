@@ -9,8 +9,26 @@ test-paths: ["tests"]
 macro-paths: ["macros"]
 
 vars:
-  # radice dei dati: ./data in locale, s3://<bucket> su R2
-  data_root: "{{ env_var('DATA_ROOT', '../data') }}"
+  # radice dei dati: ../data in locale, s3://<bucket> su R2. È letta direttamente con
+  # env_var('DATA_ROOT', '../data') in models/staging/_sources.yml: i vars di dbt_project.yml non
+  # vengono renderizzati e dbt-duckdb applica .format() a external_location (le graffe {{ }} si perdono).
+  # territori di Roma nei file Istat
+  roma_comune_code: "058091"
+  roma_provincia_code: "058"
+  # anno della rottura di serie CIN (alloggi in affitto non imprenditoriali inclusi da gennaio 2025)
+  cin_break_year: 2025
+  # anno in cui il B&B compare come tipologia separata nei dati provinciali SDMX
+  bnb_break_year: 2011
+  # riclassificazione delle tipologie ricettive (salto 1-2 stelle / alloggi in affitto / altri esercizi)
+  reclass_break_year: 2015
+  # blocco di valori imputati da Istat per la provincia di Roma (replica dell'ultimo anno disponibile)
+  imputed_start_year: 2009
+  imputed_end_year: 2014
+  # primo anno con dati provvisori (Stat Flash IV trim. 2025 del 9/3/2026; il definitivo esce ~14 mesi dopo).
+  # Da spostare in avanti quando Istat pubblica i dati annuali definitivi.
+  first_provisional_year: 2025
+  # anno base dei numeri indice (100 = anno base)
+  index_base_year: 2019
 
 models:
   tourism_datalake:
