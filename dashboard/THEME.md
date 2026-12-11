@@ -31,6 +31,10 @@ Peggior coppia adiacente per i daltonici: ΔE 8,3 (chiaro) e 9,1 (scuro), sopra 
 - Variazioni positive/negative: scala divergente blu ↔ rosso, mai verde/rosso.
 - Sopra 8 serie: "Altro" o piccoli multipli, mai colori aggiunti.
 - Etichette e valori nei colori del testo, mai nel colore della serie.
+- Box "Osservazioni" (componente `components/Osservazioni.svelte`, sotto grafici, tabelle e numeri chiave):
+  colore **accento** (ocra). Bordo sinistro di 4px in `accent` e sfondo con una tinta dell'accento al 10%
+  (`color-mix` con trasparente, quindi si adatta allo sfondo chiaro e scuro); titolo e testo nei colori del testo,
+  mai in ocra. Nessun colore aggiunto: usa le variabili CSS del tema (`--accent`, `--base-content`).
 
 ## Caratteri
 

@@ -23,13 +23,58 @@ where s.territory_code = '058' and s.market_code = 'WRL_X_ITA'
   and s.year = (select max(year) from gold.mart_annual_volumes)
 ```
 
-Nel <Value data={totale} column=year fmt="0"/> la provincia di Roma ha registrato <Value data={totale} column=nights fmt='#,##0.0,,"mln"'/> di presenze (<Value data={totale} column=nights_yoy_change fmt="+0.0%;-0.0%"/> sull'anno precedente), per il <Value data={quota_stranieri} column=quota fmt="0%"/> di turisti stranieri.{#if totale.length > 0 && totale[0].is_provisional} Il dato è provvisorio.{/if}{#if totale.length > 0 && totale[0].is_series_break} La variazione attraversa una rottura di serie (vedi la nota metodologica).{/if}
+Nel <Value data={totale} column=year fmt="0"/> la provincia di Roma ha registrato <Value data={totale} column=nights fmt='#,##0.0,,"mln"'/> di presenze (<Value data={totale} column=nights_yoy_change fmt="+0.0%;-0.0%"/> sull'anno precedente), per il <Value data={quota_stranieri} column=quota fmt="0%"/> di turisti stranieri.{#if totale.length > 0 && totale[0].is_provisional}&nbsp;Il dato è provvisorio.{/if}{#if totale.length > 0 && totale[0].is_series_break}&nbsp;La variazione attraversa una rottura di serie (vedi la nota metodologica).{/if}
 
 <Grid cols=3>
 <BigValue data={totale} value=nights title="Presenze, provincia" fmt='#,##0.0,,"mln"' comparison=nights_yoy_change comparisonFmt="+0.0%;-0.0%" comparisonTitle="sull'anno prima"/>
 <BigValue data={totale} value=arrivals title="Arrivi, provincia" fmt='#,##0.0,,"mln"'/>
 <BigValue data={totale} value=average_stay title="Permanenza media (notti)" fmt="0.00"/>
 </Grid>
+
+```sql oss_home
+-- Osservazioni sui numeri chiave (provincia, mercato Totale). Frasi formattate in italiano; una frase
+-- diventa NULL (e il box la nasconde) quando manca un valore.
+with v as (
+    select * from gold.mart_annual_volumes where territory_code = '058' and market_code = 'WORLD'
+),
+u as (select * from v order by year desc limit 1),
+mx as (select year, nights from v order by nights desc, year desc limit 1),
+b19 as (select * from v where year = 2019),
+st as (
+    select v.year, s.nights / v.nights as quota
+    from v join gold.mart_annual_volumes s
+      on s.territory_code = v.territory_code and s.year = v.year and s.market_code = 'WRL_X_ITA'
+)
+select 1 as ordine,
+    'Nel ' || u.year::int || ' le presenze sono ' || replace(printf('%.1f', u.nights / 1e6), '.', ',') || ' milioni, '
+    || replace(printf('%+.1f', u.nights_yoy_change * 100), '.', ',') || '% sull''anno prima'
+    || case when u.is_series_break then
+           case when u.series_break_reason like '%CIN%' then ', su cui pesa l''inclusione delle locazioni non imprenditoriali (CIN)'
+                else ', variazione che attraversa una rottura di serie' end
+       else '' end
+    || case when u.is_provisional then '; dato provvisorio.' else '.' end as testo
+from u
+union all
+select 2,
+    'Presenze rispetto al 2019 (pre-Covid): ' || replace(printf('%+.1f', (u.nights / b19.nights - 1) * 100), '.', ',') || '%'
+    || case when u.index_crosses_break then '; il confronto non è omogeneo perché attraversa rotture di serie.' else '.' end
+from u, b19
+union all
+select 3,
+    case when mx.year = u.year then 'È il valore più alto della serie, che parte dal ' || (select min(year)::int from v) || '.'
+         else 'Il massimo della serie resta il ' || mx.year::int || ', con ' || replace(printf('%.1f', mx.nights / 1e6), '.', ',') || ' milioni di presenze.' end
+from u, mx
+union all
+select 4,
+    'Gli stranieri fanno il ' || replace(printf('%.0f', su.quota * 100), '.', ',') || '% delle presenze ('
+    || replace(printf('%.0f', s19.quota * 100), '.', ',') || '% nel 2019, '
+    || replace(printf('%+.1f', (su.quota - s19.quota) * 100), '.', ',') || ' punti).'
+from u
+join st su on su.year = u.year
+join st s19 on s19.year = 2019
+```
+
+<Osservazioni data={oss_home}/>
 
 ## Sezioni
 

@@ -107,6 +107,7 @@ order by presenze_ultimo desc nulls last
 
 ```sql serie
 select v.year, v.market_name, v.market_code, v.nights, v.arrivals, v.average_stay,
+       v.nights_yoy_change, v.arrivals_yoy_change,
        v.nights_index, v.arrivals_index, v.average_stay_index, v.index_crosses_break, v.index_break_reason,
        v.is_series_break, v.series_break_reason, v.is_imputed, v.is_provisional
 from gold.mart_annual_volumes v
@@ -163,6 +164,52 @@ select min(year) - 0.5 as inizio, max(year) + 0.5 as fine from ${serie} where is
     <ReferenceLine data={rotture} x=year label=etichetta color="negative" hideValue=true/>
 </LineChart>
 
+```sql oss_presenze
+-- Osservazioni sul grafico delle presenze (mercati scelti; il primo per presenze dell'ultimo anno fa da riferimento).
+with s as (select * from ${serie}),
+u as (select * from s where year = (select max(year) from s)),
+-- mercati commentati: quelli scelti, senza il Totale se c'è almeno un altro mercato
+cand as (
+    select * from u where market_code <> 'WORLD'
+    union all
+    select * from u where market_code = 'WORLD' and not exists (select 1 from u where market_code <> 'WORLD')
+),
+lead as (select * from cand order by nights desc nulls last limit 1),
+n as (select count(*) filter (where nights_yoy_change is not null) as n_var, count(*) filter (where average_stay is not null) as n_stay from cand),
+cr as (select * from cand where nights_yoy_change is not null order by nights_yoy_change desc limit 1),
+cl as (select * from cand where nights_yoy_change is not null order by nights_yoy_change asc limit 1),
+mx as (
+    select s.year, s.nights from s join lead on s.market_code = lead.market_code
+    where s.nights is not null order by s.nights desc, s.year desc limit 1
+)
+select 1 as ordine,
+    'Nel ' || lead.year::int || ' le presenze di ' || lead.market_name || ' sono ' || (case when lead.nights >= 1e6 then replace(printf('%.1f', lead.nights / 1e6), '.', ',') || ' milioni' when lead.nights >= 1000 then (round(lead.nights)::bigint // 1000)::varchar || '.' || lpad((round(lead.nights)::bigint % 1000)::varchar, 3, '0') else round(lead.nights)::bigint::varchar end) || ', '
+    || replace(printf('%+.1f', lead.nights_yoy_change * 100), '.', ',') || '%' || ' sull''anno prima' || case when lead.is_series_break then
+           case when lead.series_break_reason like '%CIN%' then ', su cui pesa l''inclusione delle locazioni non imprenditoriali (CIN)'
+                when lead.series_break_reason like '%(a)%' then ', con la discontinuità segnalata dal flag Istat (a)'
+                else ', attraversando una rottura di serie' end else '' end
+    || case when lead.is_provisional then '; dato provvisorio.' else '.' end as testo
+from lead
+union all
+select 2,
+    'Tra i mercati scelti la crescita più alta nel ' || cr.year::int || ' è di ' || cr.market_name || ' (' || replace(printf('%+.1f', cr.nights_yoy_change * 100), '.', ',') || '%' || '), '
+    || case when cl.nights_yoy_change < 0 then 'il calo più forte di ' else 'la più bassa di ' end
+    || cl.market_name || ' (' || replace(printf('%+.1f', cl.nights_yoy_change * 100), '.', ',') || '%' || ').'
+from cr, cl, n where n.n_var >= 2
+union all
+select 3,
+    case when mx.year = lead.year then 'Per ' || lead.market_name || ' è il valore più alto della serie.'
+         else 'Per ' || lead.market_name || ' il massimo della serie resta il ' || mx.year::int || ' (' || (case when mx.nights >= 1e6 then replace(printf('%.1f', mx.nights / 1e6), '.', ',') || ' milioni' when mx.nights >= 1000 then (round(mx.nights)::bigint // 1000)::varchar || '.' || lpad((round(mx.nights)::bigint % 1000)::varchar, 3, '0') else round(mx.nights)::bigint::varchar end) || ').' end
+from lead, mx
+union all
+select 4,
+    'Presenze di ' || lead.market_name || ' rispetto al 2019 (pre-Covid): ' || replace(printf('%+.1f', (lead.nights_index / 100 - 1) * 100), '.', ',') || '%'
+    || case when lead.index_crosses_break then '; confronto non omogeneo (rotture di serie nel periodo).' else '.' end
+from lead where lead.nights_index is not null and lead.year > 2019
+```
+
+<Osservazioni data={oss_presenze}/>
+
 ## Turisti (arrivi) e permanenza media
 
 <Grid cols=2>
@@ -199,27 +246,64 @@ select min(year) - 0.5 as inizio, max(year) + 0.5 as fine from ${serie} where is
 
 </Grid>
 
+```sql oss_arrivi
+-- Osservazioni su arrivi e permanenza media (mercati scelti, ultimo anno).
+with s as (select * from ${serie}),
+u as (select * from s where year = (select max(year) from s)),
+-- mercati commentati: quelli scelti, senza il Totale se c'è almeno un altro mercato
+cand as (
+    select * from u where market_code <> 'WORLD'
+    union all
+    select * from u where market_code = 'WORLD' and not exists (select 1 from u where market_code <> 'WORLD')
+),
+lead as (select * from cand order by nights desc nulls last limit 1),
+n as (select count(*) filter (where nights_yoy_change is not null) as n_var, count(*) filter (where average_stay is not null) as n_stay from cand),
+lg as (select * from cand where average_stay is not null order by average_stay desc limit 1),
+br as (select * from cand where average_stay is not null order by average_stay asc limit 1),
+b19 as (select s.* from s join lead on s.market_code = lead.market_code where s.year = 2019)
+select 1 as ordine,
+    'Arrivi di ' || lead.market_name || ' nel ' || lead.year::int || ': ' || (case when lead.arrivals >= 1e6 then replace(printf('%.1f', lead.arrivals / 1e6), '.', ',') || ' milioni' when lead.arrivals >= 1000 then (round(lead.arrivals)::bigint // 1000)::varchar || '.' || lpad((round(lead.arrivals)::bigint % 1000)::varchar, 3, '0') else round(lead.arrivals)::bigint::varchar end) || ', '
+    || replace(printf('%+.1f', lead.arrivals_yoy_change * 100), '.', ',') || '%' || ' sull''anno prima' || case when lead.is_series_break then
+           case when lead.series_break_reason like '%CIN%' then ', su cui pesa l''inclusione delle locazioni non imprenditoriali (CIN)'
+                when lead.series_break_reason like '%(a)%' then ', con la discontinuità segnalata dal flag Istat (a)'
+                else ', attraversando una rottura di serie' end else '' end || '.' as testo
+from lead
+union all
+select 2,
+    'Permanenza media di ' || lead.market_name || ': ' || replace(printf('%.1f', lead.average_stay), '.', ',') || ' notti, contro '
+    || replace(printf('%.1f', b19.average_stay), '.', ',') || ' nel 2019' || case when lead.index_crosses_break then ' (confronto non omogeneo).' else '.' end
+from lead, b19 where lead.year > 2019
+union all
+select 3,
+    'Permanenza più lunga tra i mercati scelti: ' || lg.market_name || ' (' || replace(printf('%.1f', lg.average_stay), '.', ',') || ' notti); più breve: '
+    || br.market_name || ' (' || replace(printf('%.1f', br.average_stay), '.', ',') || ').'
+from lg, br, n where n.n_stay >= 2 and lg.market_code <> br.market_code
+```
+
+<Osservazioni data={oss_arrivi}/>
+
 ## Numeri indice: turisti e permanenza (2019 = 100)
 
 ```sql scelta_indice
-select market_name from ${mercati_livello} where market_name in ${inputs.mercati.value} order by rango_ultimo
+select market_code, market_name from ${mercati_livello} where market_name in ${inputs.mercati.value} order by rango_ultimo
 ```
 
-<Dropdown data={scelta_indice} name=mercato_indice value=market_name title="Mercato"/>
+<!-- Valore = codice del mercato (nessun apostrofo, es. "Stati Uniti d'America", che romperebbe le query). -->
+<Dropdown data={scelta_indice} name=mercato_indice value=market_code label=market_name title="Mercato"/>
 
 ```sql indici
 select year, metrica, valore, index_crosses_break
 from (
     select year, index_crosses_break, nights_index as "Presenze", arrivals_index as "Turisti (arrivi)", average_stay_index as "Permanenza media"
     from ${serie}
-    where market_name = '${inputs.mercato_indice.value}'
+    where market_code = '${inputs.mercato_indice.value}'
 ) unpivot (valore for metrica in ("Presenze", "Turisti (arrivi)", "Permanenza media"))
 order by year
 ```
 
 ```sql indici_rotture
 select distinct year, index_break_reason from ${serie}
-where market_name = '${inputs.mercato_indice.value}' and index_crosses_break
+where market_code = '${inputs.mercato_indice.value}' and index_crosses_break
 order by year
 ```
 
@@ -231,7 +315,7 @@ order by year
     xFmt="0"
     yFmt="0"
     markers=true
-    title="Numeri indice, {inputs.mercato_indice.value}"
+    title="Numeri indice, {inputs.mercato_indice.label}"
     seriesColors={{'Presenze': 'serie-3', 'Turisti (arrivi)': 'serie-4', 'Permanenza media': 'serie-5'}}
 >
     <ReferenceLine y=100 color="base-content-muted" label="2019"/>
@@ -239,6 +323,31 @@ order by year
     <ReferenceArea data={provvisori} xMin=inizio xMax=fine label="provv." color="warning" opacity=0.3/>
     <ReferenceLine data={rotture} x=year color="negative"/>
 </LineChart>
+
+```sql oss_indici
+-- Osservazioni sui numeri indice del mercato scelto nel menu.
+with m as (select * from ${serie} where market_code = '${inputs.mercato_indice.value}' and nights_index is not null),
+u as (select * from m order by year desc limit 1),
+mx as (select * from m order by nights_index desc, year desc limit 1)
+select 1 as ordine,
+    'Nel ' || u.year::int || ' per ' || u.market_name || ': presenze a ' || printf('%.0f', u.nights_index) || ', arrivi a '
+    || printf('%.0f', u.arrivals_index) || ', permanenza media a ' || printf('%.0f', u.average_stay_index) || ' (2019 = 100)'
+    || case when u.index_crosses_break then '; indici non confrontabili per le rotture di serie dopo il 2019.' else '.' end as testo
+from u where u.year > 2019
+union all
+select 2,
+    case when u.arrivals_index > u.nights_index then 'Gli arrivi sono cresciuti più delle presenze: la permanenza media è più breve che nel 2019.'
+         when u.arrivals_index < u.nights_index then 'Le presenze sono cresciute più degli arrivi: la permanenza media è più lunga che nel 2019.'
+         else 'Arrivi e presenze hanno lo stesso indice: permanenza media invariata rispetto al 2019.' end
+from u where u.year > 2019 and u.arrivals_index is not null
+union all
+select 3,
+    'Indice delle presenze più alto nel ' || mx.year::int || ' (' || printf('%.0f', mx.nights_index) || ')'
+    || case when mx.index_crosses_break then ', anno non confrontabile con il 2019.' else '.' end
+from mx
+```
+
+<Osservazioni data={oss_indici}/>
 
 {#if indici_rotture.length > 0}
 <Note>
@@ -266,6 +375,27 @@ order by year
     <Column id=is_imputed title="Imputato"/>
     <Column id=is_provisional title="Provvisorio"/>
 </DataTable>
+
+```sql oss_dati
+-- Osservazioni sulla tabella: copertura e righe con avvertenze.
+select 1 as ordine,
+    'La tabella ha ' || count(*) || ' righe: ' || count(distinct market_code) || case when count(distinct market_code) = 1 then ' mercato' else ' mercati' end || ' dal ' || min(year)::int || ' al ' || max(year)::int || '.' as testo
+from ${serie} having count(*) > 0
+union all
+select 2,
+    'Righe con rottura di serie: ' || count(*) || case when count(distinct year) = 1 then ' (anno ' else ' (anni ' end || string_agg(distinct year::int::varchar, ', ' order by year::int::varchar) || ').'
+from ${serie} where is_series_break having count(*) > 0
+union all
+select 3,
+    'Righe con valori imputati da Istat: ' || count(*) || ' (' || min(year)::int || '–' || max(year)::int || ').'
+from ${serie} where is_imputed having count(*) > 0
+union all
+select 4,
+    'Righe provvisorie: ' || count(*) || case when count(distinct year) = 1 then ' (anno ' else ' (anni ' end || string_agg(distinct year::int::varchar, ', ') || ').'
+from ${serie} where is_provisional having count(*) > 0
+```
+
+<Osservazioni data={oss_dati}/>
 
 Linee rosse: rotture di serie. Area grigia: valori imputati da Istat (provincia 2009–2014, ripetono l'ultimo anno disponibile). Area ocra: dati provvisori. I colori dei mercati sono fissi: italiani rosso, stranieri blu, totale grigio; per paesi e gruppi i primi 8 mercati per presenze 2019 hanno un colore proprio, gli altri sono grigi.
 

@@ -14,12 +14,21 @@ select max(snapshot_date) as snapshot_date from gold.mart_market_growth_contribu
 </ButtonGroup>
 
 ```sql anni
-select distinct year from gold.mart_market_growth_contribution
-where territory_code = '${inputs.territorio}'
-order by year desc
+-- Opzione 0 = ultimo anno disponibile, selezionata all'avvio. In Evidence 40 un menu senza default
+-- seleziona sempre l'anno più basso, e un default calcolato da una query lascia la pagina in "loading".
+select 0 as value, 'Ultimo disponibile (' || printf('%d', cast(max(year) as bigint)) || ')' as label, 0 as ordine
+from gold.mart_market_growth_contribution where territory_code = '${inputs.territorio}'
+union all
+select distinct year, printf('%d', cast(year as bigint)), 3000 - year
+from gold.mart_market_growth_contribution where territory_code = '${inputs.territorio}'
 ```
 
-<Dropdown data={anni} name=anno value=year title="Anno"/>
+<Dropdown data={anni} name=anno value=value label=label order=ordine title="Anno" defaultValue={0}/>
+
+```sql anno_sel
+select case when ${inputs.anno.value} = 0 then max(year) else ${inputs.anno.value} end as year
+from gold.mart_market_growth_contribution where territory_code = '${inputs.territorio}'
+```
 
 ```sql totale_anno
 select year, any_value(total_growth_rate) as total_growth_rate,
@@ -30,14 +39,14 @@ select year, any_value(total_growth_rate) as total_growth_rate,
        bool_or(is_provisional) as provvisorio
 from gold.mart_market_growth_contribution
 where territory_code = '${inputs.territorio}' and breakdown = 'italiani_stranieri'
-  and year = ${inputs.anno.value}
+  and year = (select year from ${anno_sel})
 group by year
 ```
 
 ```sql ita_stra_anno
 select market_code, growth_contribution, market_growth_rate
 from gold.mart_market_growth_contribution
-where territory_code = '${inputs.territorio}' and breakdown = 'italiani_stranieri' and year = ${inputs.anno.value}
+where territory_code = '${inputs.territorio}' and breakdown = 'italiani_stranieri' and year = (select year from ${anno_sel})
 ```
 
 ```sql contributo_stranieri
@@ -82,7 +91,7 @@ with base as (
     select market_name, growth_contribution, market_growth_rate, nights_change,
            row_number() over (order by abs(growth_contribution) desc) as rango
     from gold.mart_market_growth_contribution
-    where territory_code = '058' and breakdown = 'mercati' and year = ${inputs.anno.value}
+    where territory_code = '058' and breakdown = 'mercati' and year = (select year from ${anno_sel})
 )
 select
     case when rango <= 10 then market_name else 'Altri mercati' end as mercato,
@@ -109,10 +118,61 @@ from ${contributi_mercati}
     yFmt="+0.0%;-0.0%"
     labels=true
     stackTotalLabel=false
-    title="Contributo alla variazione delle presenze, {inputs.anno.value}"
+    title="Contributo alla variazione delle presenze, {anno_sel[0]?.year ?? ''}"
     seriesColors={{'Aumento': 'serie-1', 'Calo': 'serie-2'}}
     chartAreaHeight=360
 />
+
+```sql oss_contributi
+-- Osservazioni sul contributo dei mercati nell'anno scelto (provincia).
+with b as (
+    select * from gold.mart_market_growth_contribution
+    where territory_code = '058' and breakdown = 'mercati' and year = (select year from ${anno_sel})
+),
+t as (
+    select max(year) as anno, any_value(total_growth_rate) as tot,
+           count(*) filter (where nights_change > 0) as su, count(*) filter (where nights_change < 0) as giu, count(*) as n,
+           bool_or(is_total_series_break) as rottura, string_agg(distinct series_break_reason, '; ') as motivo,
+           bool_or(is_change_imputed) as imputato, bool_or(is_provisional) as provvisorio
+    from b
+),
+top as (select * from b order by growth_contribution desc limit 1),
+bot as (select * from b order by growth_contribution asc limit 1),
+top3 as (
+    select string_agg(market_name, ', ' order by growth_contribution desc) as nomi, sum(growth_contribution) as c, count(*) as k
+    from (select * from b where growth_contribution > 0 order by growth_contribution desc limit 3)
+)
+select 1 as ordine,
+    'Variazione delle presenze nel ' || t.anno::int || ': ' || replace(printf('%+.1f', t.tot * 100), '.', ',') || '%' || case when t.rottura then
+           case when t.motivo like '%CIN%' then ', su cui pesa l''inclusione delle locazioni non imprenditoriali (CIN)'
+                else ', variazione non confrontabile per una rottura di serie' end else '' end
+    || case when t.imputato then ', calcolata su valori imputati da Istat' else '' end
+    || case when t.provvisorio then ', dati provvisori' else '' end
+    || case when top.growth_contribution >= 0.0005
+            then '; il contributo più alto è di ' || top.market_name || ' (' || replace(printf('%+.1f', top.growth_contribution * 100), '.', ',') || ' punti'
+                 || coalesce(', presenze del mercato ' || replace(printf('%+.1f', top.market_growth_rate * 100), '.', ',') || '%', '') || ').'
+            else '.' end as testo
+from t, top
+union all
+select 2,
+    case when bot.growth_contribution < 0
+         then 'Il freno maggiore è ' || bot.market_name || ' (' || replace(printf('%+.1f', bot.growth_contribution * 100), '.', ',') || ' punti'
+              || coalesce(', presenze ' || replace(printf('%+.1f', bot.market_growth_rate * 100), '.', ',') || '%', '') || ').'
+         else 'Nessun mercato frena la crescita: il contributo più basso è di ' || bot.market_name || ' (' || replace(printf('%+.1f', bot.growth_contribution * 100), '.', ',') || ' punti' || ').' end
+from bot
+union all
+select 3,
+    'I primi tre contributi positivi (' || top3.nomi || ') valgono ' || replace(printf('%+.1f', top3.c * 100), '.', ',') || ' punti' || '.'
+from top3, t where top3.k = 3 and t.tot > 0
+union all
+select 4,
+    case when t.su = 0 then 'Presenze in calo in tutti i ' || t.n || ' mercati.'
+         when t.giu = 0 then 'Presenze in crescita in tutti i ' || t.n || ' mercati.'
+         else 'Presenze in crescita in ' || t.su || ' mercati su ' || t.n || ', in calo in ' || t.giu || '.' end
+from t where t.n > 0
+```
+
+<Osservazioni data={oss_contributi}/>
 
 <Note>Provincia di Roma, Italia + 47 paesi esteri + 9 gruppi residui Istat. Per il comune Istat non pubblica il dettaglio per paese.</Note>
 
@@ -173,6 +233,48 @@ select min(year) - 0.5 as inizio, max(year) + 0.5 as fine from ${storico} where 
     <ReferenceLine data={rotture} x=anno color="negative" hideValue=true/>
 </BarChart>
 
+```sql oss_storico_contributi
+-- Osservazioni sul contributo di italiani e stranieri nel tempo (anni senza valori imputati per i confronti).
+with a as (
+    select year, any_value(total_growth_rate) as tot,
+           max(growth_contribution) filter (where residenza = 'Stranieri') as c_stra,
+           max(growth_contribution) filter (where residenza = 'Italiani') as c_ita,
+           bool_or(is_total_series_break) as rottura, bool_or(is_change_imputed) as imputato, bool_or(is_provisional) as provvisorio
+    from ${storico} group by year
+),
+mot as (
+    select year, string_agg(distinct series_break_reason, '; ') as motivo
+    from gold.mart_market_growth_contribution
+    where territory_code = '${inputs.territorio}' and breakdown = 'italiani_stranieri' and is_series_break
+    group by year
+),
+u as (select a.*, mot.motivo from a left join mot using (year) order by year desc limit 1),
+ok as (select * from a where not imputato),
+hi as (select * from ok order by tot desc limit 1),
+lo as (select * from ok order by tot asc limit 1)
+select 1 as ordine,
+    'Nel ' || u.year::int || ' la variazione totale è ' || replace(printf('%+.1f', u.tot * 100), '.', ',') || '%' || ': stranieri ' || replace(printf('%+.1f', u.c_stra * 100), '.', ',') || ' punti'
+    || ', italiani ' || replace(printf('%+.1f', u.c_ita * 100), '.', ',') || ' punti' || case when u.rottura then
+           case when u.motivo like '%CIN%' then '; sulla variazione pesa l''inclusione delle locazioni non imprenditoriali (CIN)'
+                else '; variazione non confrontabile per una rottura di serie' end else '' end
+    || case when u.imputato then '; calcolata su valori imputati da Istat' else '' end
+    || case when u.provvisorio then '; dati provvisori' else '' end || '.' as testo
+from u
+union all
+select 2,
+    'Dal ' || min(year)::int || ' gli stranieri danno il contributo maggiore in ' || count(*) filter (where c_stra > c_ita)
+    || ' anni su ' || count(*)
+    || case when exists (select 1 from a where imputato) then ' (anni senza valori imputati).' else '.' end
+from ok having count(*) > 1
+union all
+select 3,
+    'Variazione totale più alta nel ' || hi.year::int || ' (' || replace(printf('%+.0f', hi.tot * 100), '.', ',') || '%' || case when hi.rottura then ', rottura di serie' else '' end
+    || '), più bassa nel ' || lo.year::int || ' (' || replace(printf('%+.0f', lo.tot * 100), '.', ',') || '%' || case when lo.rottura then ', rottura di serie' else '' end || ').'
+from hi, lo where hi.year <> lo.year
+```
+
+<Osservazioni data={oss_storico_contributi}/>
+
 <LineChart
     data={storico}
     x=year
@@ -188,6 +290,39 @@ select min(year) - 0.5 as inizio, max(year) + 0.5 as fine from ${storico} where 
     <ReferenceArea data={provvisori} xMin=inizio xMax=fine color="warning" opacity=0.3/>
     <ReferenceLine data={rotture} x=year color="negative"/>
 </LineChart>
+
+```sql oss_presenze_residenza
+-- Osservazioni sulle presenze di italiani e stranieri.
+with a as (
+    select year,
+           max(nights) filter (where residenza = 'Stranieri') as stra,
+           max(nights) filter (where residenza = 'Italiani') as ita,
+           bool_or(is_total_series_break) as rottura
+    from ${storico} group by year
+),
+u as (select * from a order by year desc limit 1),
+p as (select * from a order by year asc limit 1),
+b19 as (select * from a where year = 2019),
+rot as (select count(*) as n from a where year > 2019 and rottura),
+ms as (select year from a order by stra desc limit 1),
+mi as (select year from a order by ita desc limit 1)
+select 1 as ordine,
+    'Gli stranieri fanno il ' || replace(printf('%.0f', u.stra / (u.stra + u.ita) * 100), '.', ',') || '%' || ' delle presenze nel ' || u.year::int
+    || ', contro il ' || replace(printf('%.0f', b19.stra / (b19.stra + b19.ita) * 100), '.', ',') || '%' || ' nel 2019 e il ' || replace(printf('%.0f', p.stra / (p.stra + p.ita) * 100), '.', ',') || '%'
+    || ' nel ' || p.year::int || '.' as testo
+from u, p, b19
+union all
+select 2,
+    'Rispetto al 2019 (pre-Covid): stranieri ' || replace(printf('%+.1f', (u.stra / b19.stra - 1) * 100), '.', ',') || '%' || ', italiani ' || replace(printf('%+.1f', (u.ita / b19.ita - 1) * 100), '.', ',') || '%'
+    || case when rot.n > 0 then '; confronto non omogeneo (rotture di serie dopo il 2019).' else '.' end
+from u, b19, rot where u.year > 2019
+union all
+select 3,
+    'Massimo della serie: stranieri nel ' || ms.year::int || ', italiani nel ' || mi.year::int || '.'
+from ms, mi
+```
+
+<Osservazioni data={oss_presenze_residenza}/>
 
 Linee rosse: anni con rottura di serie nel totale (variazione non confrontabile). Area grigia: variazioni calcolate su valori imputati. Area ocra: dati provvisori.
 

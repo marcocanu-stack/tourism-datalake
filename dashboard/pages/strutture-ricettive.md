@@ -101,6 +101,43 @@ select min(year)::int::varchar as inizio, max(year)::int::varchar as fine from $
     <ReferenceLine data={rotture} x=anno label=etichetta color="negative" hideValue=true/>
 </BarChart>
 
+```sql oss_cluster
+-- Osservazioni sulle presenze per cluster (residenza scelta).
+with c as (select * from ${cluster}),
+u as (select * from c where year = (select max(year) from c)),
+b19 as (select * from c where year = 2019),
+d as (
+    select u.cluster, u.cluster_share - b.cluster_share as dq, u.is_series_break, u.series_break_reason
+    from u join b19 b on b.cluster = u.cluster
+),
+top as (select * from u order by cluster_share desc limit 1),
+gain as (select * from d order by dq desc limit 1),
+loss as (select * from d order by dq asc limit 1),
+cr as (select * from u where cluster_growth_rate is not null order by cluster_growth_rate desc limit 1),
+tot as (
+    select sum(nights) as n, any_value(total_growth_rate) as g, bool_or(is_total_series_break) as rottura,
+           bool_or(is_total_series_break and series_break_reason like '%CIN%') as cin, bool_or(is_provisional) as provv
+    from u
+)
+select 1 as ordine,
+    'Nel ' || top.year::int || ' il primo cluster è ' || top.cluster || ' con il ' || replace(printf('%.0f', top.cluster_share * 100), '.', ',') || '%' || ' delle presenze; il totale è '
+    || (case when tot.n >= 1e6 then replace(printf('%.1f', tot.n / 1e6), '.', ',') || ' milioni' when tot.n >= 1000 then (round(tot.n)::bigint // 1000)::varchar || '.' || lpad((round(tot.n)::bigint % 1000)::varchar, 3, '0') else round(tot.n)::bigint::varchar end) || ', ' || replace(printf('%+.1f', tot.g * 100), '.', ',') || '%' || ' sull''anno prima'
+    || case when tot.rottura then case when tot.cin then ', su cui pesa l''inclusione delle locazioni non imprenditoriali (CIN)' else ', con una rottura di serie' end else '' end
+    || case when tot.provv then '; dati provvisori.' else '.' end as testo
+from top, tot
+union all
+select 2,
+    'Dal 2019 guadagna più quota ' || gain.cluster || ' (' || replace(printf('%+.1f', gain.dq * 100), '.', ',') || ' punti' || case when gain.is_series_break and gain.series_break_reason like '%CIN%' then ', comprende l''effetto CIN sulle locazioni' when gain.is_series_break then ', con una rottura di serie' else '' end || '), ne perde di più '
+    || loss.cluster || ' (' || replace(printf('%+.1f', loss.dq * 100), '.', ',') || ' punti' || ').'
+from gain, loss, top where gain.cluster <> loss.cluster and top.year > 2019
+union all
+select 3,
+    'Crescita più alta sull''anno prima: ' || cr.cluster || ' (' || replace(printf('%+.1f', cr.cluster_growth_rate * 100), '.', ',') || '%' || case when cr.is_series_break and cr.series_break_reason like '%CIN%' then ', comprende l''effetto CIN sulle locazioni' when cr.is_series_break then ', con una rottura di serie' else '' end || ').'
+from cr
+```
+
+<Osservazioni data={oss_cluster}/>
+
 Cluster: 4-5 stelle; 1-3 stelle (comprese le RTA); locazioni (alloggi in affitto e B&B); open-air (campeggi e villaggi); collettivo (agriturismi, ostelli, case per ferie, altri esercizi). Prima del 2011 i B&B sono nel cluster collettivo; dal 2025 le locazioni includono gli alloggi non imprenditoriali (CIN).
 
 ## Crescita cumulata (2019 = 100)
@@ -121,6 +158,38 @@ Cluster: 4-5 stelle; 1-3 stelle (comprese le RTA); locazioni (alloggi in affitto
     <ReferenceArea data={provvisori} xMin=inizio xMax=fine label="provv." color="warning" opacity=0.3/>
     <ReferenceLine data={rotture} x=year label=etichetta color="negative" hideValue=true/>
 </LineChart>
+
+```sql oss_indice_cluster
+-- Osservazioni sulla crescita cumulata (indice 2019 = 100).
+with c as (select * from ${cluster} where nights_index is not null),
+u as (select * from c where year = (select max(year) from c)),
+conf as (
+    select max(year) as anno from ${cluster}
+    where year > 2019 and year not in (select year from ${cluster} where index_crosses_break)
+),
+uc as (select * from u where not index_crosses_break),
+hi as (select * from uc order by nights_index desc limit 1),
+lo as (select * from uc order by nights_index asc limit 1),
+nb as (select string_agg(cluster, ', ') as nomi, count(*) as k from u where index_crosses_break),
+cc as (select c.* from c, conf where c.year = conf.anno order by c.nights_index desc limit 1),
+ultimo as (select max(year) as anno from c)
+select 1 as ordine,
+    'Nel ' || hi.year::int || ' ' || (select count(*) from uc where nights_index > 100) || ' cluster confrontabili su '
+    || (select count(*) from uc) || ' sono sopra il livello 2019; indice più alto: ' || hi.cluster || ' (' || printf('%.0f', hi.nights_index)
+    || '), più basso: ' || lo.cluster || ' (' || printf('%.0f', lo.nights_index) || ').' as testo
+from hi, lo where hi.year > 2019
+union all
+select 2,
+    'Indice non confrontabile nel ' || (select anno from ultimo)::int || ' per: ' || nb.nomi || ' (rottura di serie dopo il 2019).'
+from nb where nb.k > 0
+union all
+select 3,
+    'Nell''ultimo anno con tutti gli indici confrontabili (' || cc.year::int || ') il cluster cresciuto di più dal 2019 è '
+    || cc.cluster || ' (' || printf('%.0f', cc.nights_index) || ').'
+from cc, ultimo where cc.year <> ultimo.anno
+```
+
+<Osservazioni data={oss_indice_cluster}/>
 
 ```sql indici_non_confrontabili
 select cluster, string_agg(year::int::varchar, ', ' order by year) as anni, any_value(index_break_reason) as esempio_motivo
@@ -167,15 +236,50 @@ select distinct year::int::varchar as anno from ${cluster} where is_total_series
     <ReferenceLine data={rotture_totale} x=anno color="negative" hideValue=true/>
 </BarChart>
 
+```sql oss_contributi_cluster
+-- Osservazioni sul contributo dei cluster alla variazione annua.
+with c as (select * from ${contributi} where growth_contribution is not null),
+ua as (select max(year) as anno from c),
+u as (select c.* from c, ua where c.year = ua.anno),
+top as (select * from u order by growth_contribution desc limit 1),
+topok as (select * from u where not is_series_break order by growth_contribution desc limit 1),
+p as (select c.* from c, ua where c.year = ua.anno - 1),
+ptop as (select * from p order by growth_contribution desc limit 1)
+select 1 as ordine,
+    'Nel ' || top.year::int || ' (variazione totale ' || replace(printf('%+.1f', top.total_growth_rate * 100), '.', ',') || '%' || ') il contributo maggiore è di ' || top.cluster
+    || ' (' || replace(printf('%+.1f', top.growth_contribution * 100), '.', ',') || ' punti' || case when top.is_series_break and top.series_break_reason like '%CIN%' then ', comprende l''effetto CIN sulle locazioni' when top.is_series_break then ', con una rottura di serie' else '' end || ').' as testo
+from top
+union all
+select 2,
+    case when topok.growth_contribution < 0 then 'I cluster senza rottura di serie sono tutti in calo; il calo minore è di ' else 'Tra i cluster senza rottura di serie il contributo maggiore è di ' end || topok.cluster || ' (' || replace(printf('%+.1f', topok.growth_contribution * 100), '.', ',') || ' punti' || ').'
+from topok, top where top.is_series_break and topok.cluster <> top.cluster
+union all
+select 3,
+    'Nel ' || ptop.year::int || ' (variazione totale ' || replace(printf('%+.1f', ptop.total_growth_rate * 100), '.', ',') || '%' || ') il contributo maggiore era di ' || ptop.cluster
+    || ' (' || replace(printf('%+.1f', ptop.growth_contribution * 100), '.', ',') || ' punti' || ').'
+from ptop
+```
+
+<Osservazioni data={oss_contributi_cluster}/>
+
 La somma dei contributi è la variazione totale. Dal 2016 per evitare la riclassificazione del 2015 e i valori imputati 2009–2014. La linea rossa segna il 2025: il contributo delle locazioni comprende l'effetto CIN e non è crescita reale.
 
 ## Specializzazione dei comparti per mercato
 
 ```sql anni_spec
-select distinct year from gold.mart_cluster_market_specialization order by year desc
+-- Opzione 0 = ultimo anno disponibile, selezionata all'avvio (vedi crescita-mercati.md).
+select 0 as value, 'Ultimo disponibile (' || printf('%d', cast(max(year) as bigint)) || ')' as label, 0 as ordine
+from gold.mart_cluster_market_specialization
+union all
+select distinct year, printf('%d', cast(year as bigint)), 3000 - year from gold.mart_cluster_market_specialization
 ```
 
-<Dropdown data={anni_spec} name=anno_spec value=year title="Anno"/>
+<Dropdown data={anni_spec} name=anno_spec value=value label=label order=ordine title="Anno" defaultValue={0}/>
+
+```sql anno_spec_sel
+select case when ${inputs.anno_spec.value} = 0 then max(year) else ${inputs.anno_spec.value} end as year
+from gold.mart_cluster_market_specialization
+```
 
 <Dropdown name=mercati_spec title="Mercati" defaultValue="paesi">
     <DropdownOption value="paesi" valueLabel="Italiani, stranieri e primi 20 paesi esteri"/>
@@ -187,7 +291,7 @@ with base as (
     select *,
         row_number() over (partition by accommodation_group order by market_total_nights desc) as rango
     from gold.mart_cluster_market_specialization
-    where territory_code = '058' and year = ${inputs.anno_spec.value}
+    where territory_code = '058' and year = (select year from ${anno_spec_sel})
       and market_code <> 'WORLD'
       and case when '${inputs.mercati_spec.value}' = 'regioni' then market_level = 'regione_dettaglio'
                else market_level in ('aggregato', 'paese') end
@@ -207,7 +311,7 @@ where specialization_index is not null and market_name not in ('Italia', 'Totale
 order by specialization_index desc limit 1
 ```
 
-Nel {inputs.anno_spec.value} la specializzazione più forte è di <Value data={spec_top} column=market_name/> nel comparto <Value data={spec_top} column=accommodation_group/>: la sua quota nel comparto è <Value data={spec_top} column=specialization_index fmt="0.0"/> volte la sua quota sul totale delle presenze.
+Nel <Value data={anno_spec_sel} column=year fmt="0"/> la specializzazione più forte è di <Value data={spec_top} column=market_name/> nel comparto <Value data={spec_top} column=accommodation_group/>: la sua quota nel comparto è <Value data={spec_top} column=specialization_index fmt="0.0"/> volte la sua quota sul totale delle presenze.
 
 <Heatmap
     data={spec}
@@ -252,6 +356,39 @@ from ${spec}
 {#if spec_flag.length > 0 && spec_flag[0].oscurati}
 <Note>Alcuni valori sono oscurati da Istat per segreto statistico: la specializzazione di quei comparti è calcolata su dati incompleti.</Note>
 {/if}
+
+```sql oss_spec
+-- Osservazioni sulla specializzazione (anno e mercati scelti).
+with x as (select * from ${spec} where specialization_index is not null),
+f as (select * from ${spec_flag}),
+top as (select * from x where market_name not in ('Italia', 'Totale paesi esteri') order by specialization_index desc limit 1),
+bot as (select * from x where market_name not in ('Italia', 'Totale paesi esteri') order by specialization_index asc limit 1),
+ita_hi as (select * from x where market_name = 'Italia' order by specialization_index desc limit 1),
+ita_lo as (select * from x where market_name = 'Italia' order by specialization_index asc limit 1),
+est_hi as (select * from x where market_name = 'Totale paesi esteri' order by specialization_index desc limit 1)
+select 1 as ordine,
+    'Specializzazione più forte: ' || top.market_name || ' nel comparto ' || top.accommodation_group || ' (indice '
+    || replace(printf('%.2f', top.specialization_index), '.', ',') || ')'
+    || case when f.rottura then '; anno con rottura di serie (CIN), non confrontabile con i precedenti' else '' end
+    || case when f.provvisorio then '; dati provvisori.' else '.' end as testo
+from top, f
+union all
+select 2,
+    'Più sottorappresentato: ' || bot.market_name || ' nel comparto ' || bot.accommodation_group || ' (' || replace(printf('%.2f', bot.specialization_index), '.', ',') || ').'
+from bot, top where bot.market_name <> top.market_name or bot.accommodation_group <> top.accommodation_group
+union all
+select 3,
+    'Italiani: più presenti in ' || ita_hi.accommodation_group || ' (' || replace(printf('%.2f', ita_hi.specialization_index), '.', ',') || '), meno in '
+    || ita_lo.accommodation_group || ' (' || replace(printf('%.2f', ita_lo.specialization_index), '.', ',') || ').'
+from ita_hi, ita_lo
+union all
+select 4,
+    'Stranieri nel complesso: più presenti in ' || est_hi.accommodation_group || ' (' || replace(printf('%.2f', est_hi.specialization_index), '.', ',') || ').'
+from est_hi
+```
+
+<Osservazioni data={oss_spec}/>
+
 
 ---
 

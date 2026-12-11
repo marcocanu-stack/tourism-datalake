@@ -50,6 +50,19 @@ Per disattivare la telemetria anonima di Evidence: `export SEND_ANONYMOUS_USAGE_
   Variazioni di segno: aumento rosso (`serie-1`), calo blu (`serie-2`), come la scala `diverging`.
 - Caratteri (Cinzel, Source Serif 4, Inter) ospitati in locale con i pacchetti `@fontsource`, in `pages/+layout.svelte`.
 
+## Osservazioni
+
+Sotto ogni grafico, tabella o blocco di numeri chiave c'è un box "Osservazioni" (`components/Osservazioni.svelte`,
+caricato automaticamente da Evidence come componente personalizzato). Le frasi **non sono scritte a mano**: ogni box
+legge una query della pagina (`oss_*`) che restituisce le colonne `ordine` e `testo`, con i numeri già formattati
+all'italiana in SQL (`printf` + `replace`). Così le frasi seguono i filtri e i dati settimanali. Regole:
+
+- solo selezioni, confronti semplici e ordinamenti sui marts gold (le metriche restano in dbt);
+- nessuna spiegazione causale: si citano solo i flag (rotture di serie, valori imputati, dati provvisori);
+- una frase che non ha senso per la selezione diventa NULL (con `||` basta un valore nullo) e il box la nasconde;
+  se non resta nessuna frase il box non compare;
+- prima riga (`ordine` più basso) = osservazione più importante; 2–4 righe per box.
+
 ## Annotazioni dei dati
 
 - Rotture di serie (`is_series_break`, `series_break_reason`): linee verticali rosse (colore `negative`) con etichetta

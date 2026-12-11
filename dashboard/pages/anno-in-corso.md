@@ -103,6 +103,7 @@ select
     ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'][m.month::int] as mese,
     case when m.is_last_available_year then 'Ultimo anno (' || m.year::int || ')'
          else 'Anno precedente (' || m.year::int || ')' end as anno,
+    m.year,
     m.nights,
     m.nights_yoy_change,
     m.is_series_break,
@@ -135,6 +136,47 @@ from ${sel_anni}
     seriesColors={colori_anni.length ? {[colori_anni[0].ultimo]: 'serie-1', [colori_anni[0].precedente]: 'serie-grigio'} : undefined}
     chartAreaHeight=260
 />
+
+```sql oss_confronto
+-- Osservazioni sul grafico mensile (segue territorio, residenza e comparto scelti).
+with u as (select * from ${confronto} where anno like 'Ultimo%'),
+p as (select * from ${confronto} where anno like 'Anno precedente%'),
+t as (
+    select (select max(year) from u) as anno, (select sum(nights) from u) as nu, (select sum(nights) from p) as np,
+           (select count(*) from u) as mu, (select count(*) from p) as mp,
+           (select bool_or(is_series_break) from u) as rottura,
+           (select string_agg(distinct series_break_reason, '; ') from u where is_series_break) as motivo,
+           (select bool_or(is_provisional) from u) as provv,
+           (select count(*) filter (where nights_yoy_change > 0) from u) as mesi_su,
+           (select count(*) filter (where nights_yoy_change is not null) from u) as mesi_var
+),
+pk as (select * from u order by nights desc limit 1),
+lo as (select * from u order by nights asc limit 1),
+up as (select * from u where nights_yoy_change is not null order by nights_yoy_change desc limit 1),
+dn as (select * from u where nights_yoy_change is not null order by nights_yoy_change asc limit 1)
+select 1 as ordine,
+    'Nel ' || t.anno::int || ' le presenze sono ' || (case when t.nu >= 1e6 then replace(printf('%.1f', t.nu / 1e6), '.', ',') || ' milioni' when t.nu >= 1000 then (round(t.nu)::bigint // 1000)::varchar || '.' || lpad((round(t.nu)::bigint % 1000)::varchar, 3, '0') else round(t.nu)::bigint::varchar end) || ', '
+    || replace(printf('%+.1f', (t.nu / t.np - 1) * 100), '.', ',') || '%' || ' sul ' || (t.anno - 1)::int
+    || case when t.rottura then case when t.motivo like '%CIN%' then ', su cui pesa l''inclusione delle locazioni non imprenditoriali (CIN)'
+                when t.motivo like '%(a)%' then ', con la discontinuità segnalata dal flag Istat (a)'
+                else ', attraversando una rottura di serie' end else '' end
+    || case when t.provv then '; dati provvisori.' else '.' end as testo
+from t where t.mu = 12 and t.mp = 12 and t.np > 0
+union all
+select 2,
+    'Mese di picco: ' || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][pk.month::int] || ' (' || (case when pk.nights >= 1e6 then replace(printf('%.1f', pk.nights / 1e6), '.', ',') || ' milioni' when pk.nights >= 1000 then (round(pk.nights)::bigint // 1000)::varchar || '.' || lpad((round(pk.nights)::bigint % 1000)::varchar, 3, '0') else round(pk.nights)::bigint::varchar end) || '); mese più debole: '
+    || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][lo.month::int] || ' (' || (case when lo.nights >= 1e6 then replace(printf('%.1f', lo.nights / 1e6), '.', ',') || ' milioni' when lo.nights >= 1000 then (round(lo.nights)::bigint // 1000)::varchar || '.' || lpad((round(lo.nights)::bigint % 1000)::varchar, 3, '0') else round(lo.nights)::bigint::varchar end) || ').'
+from pk, lo
+union all
+select 3,
+    'Presenze in crescita in ' || t.mesi_su || ' mesi su ' || t.mesi_var || ' rispetto all''anno prima; variazione più alta a '
+    || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][up.month::int] || ' (' || replace(printf('%+.1f', up.nights_yoy_change * 100), '.', ',') || '%' || '), più bassa a '
+    || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][dn.month::int] || ' (' || replace(printf('%+.1f', dn.nights_yoy_change * 100), '.', ',') || '%' || ').'
+from t, up, dn
+where t.mesi_var > 1
+```
+
+<Osservazioni data={oss_confronto}/>
 
 ```sql rotture_confronto
 select distinct series_break_reason
@@ -234,13 +276,76 @@ group by 1
 
 {/if}
 
+```sql oss_variazioni
+-- Osservazioni sulle variazioni tendenziali per residenza e comparto (ultimo anno disponibile).
+-- Variazione annua della selezione = somma dei mesi / somma degli stessi mesi dell'anno prima − 1.
+with m as (
+    select * from gold.mart_monthly_nights_yoy
+    where territory_code = '${inputs.territorio}' and is_last_available_year
+),
+g as (
+    select accommodation_macro, residence_group,
+           sum(nights) / nullif(sum(nights_prev_year), 0) - 1 as var,
+           count(*) filter (where nights_yoy_change > 0) as su,
+           count(*) filter (where nights_yoy_change is not null) as n,
+           bool_or(is_series_break) as rottura,
+           string_agg(distinct series_break_reason, '; ') as motivo
+    from m group by all
+),
+ext as (
+    select m.*, case m.residence_group when 'italiani' then 'italiani' else 'stranieri' end as chi
+    from m where m.residence_group <> 'totale' and m.accommodation_macro <> 'totale' and m.nights_yoy_change is not null
+),
+mx as (select * from ext order by nights_yoy_change desc limit 1),
+mn as (select * from ext order by nights_yoy_change asc limit 1),
+tt as (select * from m where residence_group = 'totale' and accommodation_macro = 'totale' and nights_yoy_change is not null),
+tmx as (select * from tt order by nights_yoy_change desc limit 1),
+tmn as (select * from tt order by nights_yoy_change asc limit 1)
+select 1 as ordine,
+    'Alberghiero' || case when s.rottura or i.rottura then '' else ' (serie confrontabile)' end || ': stranieri '
+    || replace(printf('%+.1f', s.var * 100), '.', ',') || '%' || ' sull''anno prima, in crescita in ' || s.su || ' mesi su ' || s.n
+    || '; italiani ' || replace(printf('%+.1f', i.var * 100), '.', ',') || '%' || ', in crescita in ' || i.su || ' mesi su ' || i.n || '.' as testo
+from g s join g i on i.accommodation_macro = s.accommodation_macro
+where s.accommodation_macro = 'alberghiero' and s.residence_group = 'stranieri' and i.residence_group = 'italiani'
+union all
+select 2,
+    'Extra-alberghiero: stranieri ' || replace(printf('%+.1f', s.var * 100), '.', ',') || '%' || ', italiani ' || replace(printf('%+.1f', i.var * 100), '.', ',') || '%'
+    || case when s.rottura or i.rottura then
+           case when coalesce(s.motivo, i.motivo) like '%CIN%' then '; su queste variazioni pesa l''inclusione delle locazioni non imprenditoriali (CIN).'
+                else '; variazioni che attraversano una rottura di serie.' end
+       else '.' end
+from g s join g i on i.accommodation_macro = s.accommodation_macro
+where s.accommodation_macro = 'extra-alberghiero' and s.residence_group = 'stranieri' and i.residence_group = 'italiani'
+union all
+select 3,
+    'Variazione mensile più alta: ' || mx.chi || ', ' || mx.accommodation_macro || ', ' || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][mx.month::int]
+    || ' (' || replace(printf('%+.1f', mx.nights_yoy_change * 100), '.', ',') || '%' || '); più bassa: ' || mn.chi || ', ' || mn.accommodation_macro || ', '
+    || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][mn.month::int] || ' (' || replace(printf('%+.1f', mn.nights_yoy_change * 100), '.', ',') || '%' || ').'
+from mx, mn
+union all
+select 4,
+    'Totale esercizi: ' || replace(printf('%+.1f', g.var * 100), '.', ',') || '%' || ' sull''anno prima, presenze in crescita in ' || g.su || ' mesi su ' || g.n
+    || '; massimo a ' || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][tmx.month::int] || ' (' || replace(printf('%+.1f', tmx.nights_yoy_change * 100), '.', ',') || '%'
+    || '), minimo a ' || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][tmn.month::int] || ' (' || replace(printf('%+.1f', tmn.nights_yoy_change * 100), '.', ',') || '%' || ').'
+    || case when g.rottura then
+           case when g.motivo like '%CIN%' then ' Sulle variazioni pesa l''inclusione delle locazioni non imprenditoriali (CIN).'
+                else ' Variazioni che attraversano una rottura di serie.' end
+       else '' end
+from g, tmx, tmn
+where '${inputs.territorio}' = '058091' and g.residence_group = 'totale' and g.accommodation_macro = 'totale'
+```
+
+<Osservazioni data={oss_variazioni}/>
+
 ## Serie storica della variazione tendenziale
 
 ```sql storico
 select
     make_date(m.year::int, m.month::int, 1) as mese,
     m.nights_yoy_change,
-    m.year
+    m.year,
+    m.is_series_break,
+    m.series_break_reason
 from gold.mart_monthly_nights_yoy m
 where m.territory_code = '${inputs.territorio}'
   and m.residence_group = case when '${inputs.territorio}' = '058091' then 'totale' else coalesce(nullif('${inputs.residenza}', ''), 'totale') end
@@ -290,6 +395,36 @@ having count(*) > 0
 </LineChart>
 
 Asse limitato tra −100% e +100%: nel 2021–2022 il recupero dopo la pandemia porta le variazioni oltre il +1.000% (valori nella tabella scaricabile del grafico). Linee rosse: rotture di serie. Area ocra: dati provvisori.
+
+```sql oss_storico
+-- Osservazioni sulla serie storica della variazione tendenziale (dal 2016, selezione corrente).
+with s as (select *, month(mese) as m from ${storico}),
+ul as (select * from s order by mese desc limit 1),
+mn as (select * from s order by nights_yoy_change asc limit 1),
+mx as (select * from s order by nights_yoy_change desc limit 1),
+u12 as (select * from s order by mese desc limit 12)
+select 1 as ordine,
+    'Ultimo mese disponibile, ' || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][ul.m::int] || ' ' || ul.year::int || ': ' || replace(printf('%+.1f', ul.nights_yoy_change * 100), '.', ',') || '%'
+    || ' sullo stesso mese dell''anno prima' || case when ul.is_series_break then case when ul.series_break_reason like '%CIN%' then ', su cui pesa l''inclusione delle locazioni non imprenditoriali (CIN)'
+                when ul.series_break_reason like '%(a)%' then ', con la discontinuità segnalata dal flag Istat (a)'
+                else ', attraversando una rottura di serie' end else '' end || '.' as testo
+from ul
+union all
+select 2,
+    case when count(*) filter (where nights_yoy_change < 0) = 0 then 'Negli ultimi 12 mesi la variazione è sempre positiva.'
+         else 'Negli ultimi 12 mesi la variazione è negativa in ' || count(*) filter (where nights_yoy_change < 0) || ' mesi su 12.' end
+from u12 having count(*) = 12
+union all
+select 3,
+    'Dal ' || (select min(year)::int from s) || ' la variazione più bassa è di ' || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][mn.m::int] || ' ' || mn.year::int || ' (' || replace(printf('%+.0f', mn.nights_yoy_change * 100), '.', ',') || '%'
+    || case when mn.is_series_break then case when mn.series_break_reason like '%CIN%' then ', CIN'
+                when mn.series_break_reason like '%(a)%' then ', flag Istat (a)' else ', rottura di serie' end else '' end || '), la più alta di ' || ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'][mx.m::int] || ' ' || mx.year::int || ' (' || replace(printf('%+.0f', mx.nights_yoy_change * 100), '.', ',') || '%'
+    || case when mx.is_series_break then case when mx.series_break_reason like '%CIN%' then ', CIN'
+                when mx.series_break_reason like '%(a)%' then ', flag Istat (a)' else ', rottura di serie' end else '' end || ').'
+from mn, mx
+```
+
+<Osservazioni data={oss_storico}/>
 
 ---
 
