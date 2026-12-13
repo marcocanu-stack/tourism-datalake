@@ -43,9 +43,12 @@ with checks as (
     select 'index_crosses_2025', bool_and(index_crosses_break)
     from {{ ref('mart_annual_volumes') }} where market_code = 'WORLD' and year = {{ var('cin_break_year') }}
     union all
-    -- 5. provvisorio: 2025 sì, 2024 no
-    select 'provisional_2025', bool_and(is_provisional = (year >= {{ var('first_provisional_year') }}))
-    from {{ ref('mart_annual_volumes') }}
+    -- 5. provvisorio: solo l'ultimo anno di ciascun dataset annuale; nel mensile l'ultimo anno annuale e successivi
+    select 'provisional_last_year', bool_and(is_provisional = (year = (select max(year) from {{ ref('mart_annual_volumes') }} x where x.dataset = v.dataset)))
+    from {{ ref('mart_annual_volumes') }} v
+    union all
+    select 'provisional_monthly', bool_and(m.is_provisional = (m.year >= (select max(year) from {{ ref('mart_annual_volumes') }} a where a.territory_code = m.territory_code)))
+    from {{ ref('mart_monthly_nights_yoy') }} m
     union all
     -- 6. HHI mercati: AME_N_OTH e OCE_OTH esclusi prima del 2014
     select 'hhi_components', bool_and(n_components = case when year < 2014 then 55 else 57 end)

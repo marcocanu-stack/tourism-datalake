@@ -1,0 +1,376 @@
+version: 2
+
+# Tabelle gold Eurostat per il confronto di Roma con le capitali europee. Colonne comuni: fonte ('eurostat'),
+# snapshot_date, is_series_break / series_break_reason, is_quality_issue / quality_note, is_provisional.
+# ATTENZIONE: i territori non sono equivalenti tra capitali (vedi territory_description, equivalent_to_city);
+# index_base_year cambia con il livello (2019 per NUTS2, paese, piattaforme e aeroporti; 2023 per città e NUTS3):
+# non sovrapporre linee di livelli diversi, salvo la serie preferita (is_preferred_comparison).
+# I valori Eurostat non coincidono con quelli degli enti del turismo delle città (es. Vienna 2025 19,50 M contro
+# 20,09 M di Statistik Austria, −2,9%; Berlino −0,5%), mentre le variazioni sono confrontabili.
+
+models:
+  - name: mart_capitals_tourism
+    description: >
+      Altro 3. Presenze negli esercizi ricettivi (I551-I553) per capitale × livello (citta, nuts3, nuts2, paese) × anno:
+      presenze totali, di residenti e di non residenti, quota straniera, arrivi e permanenza media (solo NUTS2 e paese:
+      Eurostat non pubblica arrivi per NUTS3 e città), variazione annua, numeri indice. I territori NON sono
+      equivalenti: Roma nuts3 è la provincia, Madrid nuts3/nuts2 la Comunidad, Lisbona l'area metropolitana; le città
+      Urban Audit di Parigi, Madrid, Lisbona e Vienna sono "greater city". Usare territory_description ed
+      equivalent_to_city per spiegarlo. Indici: base {{ var('index_base_year') }} dove la serie ha quell'anno (NUTS2 e
+      paese, dal 2008); città e NUTS3 iniziano nel 2020 e hanno base {{ var('capitals_fallback_index_base_year') }}
+      (primo anno pienamente post-pandemia; il 2020-2021 come base distorcerebbe gli indici). Gli indici di livelli
+      diversi non hanno la stessa base: confrontare le capitali a parità di livello, oppure usare la serie di confronto
+      preferita (is_preferred_comparison: Roma, Berlino e Vienna città; Parigi FR101 città; Lisbona greater city;
+      Madrid Comunidad ES300), tutta con base {{ var('capitals_fallback_index_base_year') }} e descritta in comparison_note.
+      Madrid città (ES001C) è un errore del dato Eurostat (supera la Comunidad nel 2025, 2020 anomalo): è tenuta ma
+      is_excluded_from_comparison = true. CIN 2025: per Roma e Italia a ogni livello il 2025 è una rottura di serie
+      (dal 2025 Istat include gli alloggi non imprenditoriali; Italia 535 M con, 481 M senza), senza flag b di
+      Eurostat: l'indice 2025 di Roma non è confrontabile con quello delle altre capitali. Lazio: valori identici
+      2011-2013 (is_imputed) e rottura nel 2022. I valori Eurostat possono differire dalle statistiche nazionali o
+      cittadine (Vienna −2,9%, Austria −14,5%, Berlino −0,5% nel 2025), le variazioni sono confrontabili.
+      Città e NUTS3 dal 2020, NUTS2 e paese dal 2008.
+    tests:
+      - unique_combination:
+          arguments: {columns: [capital, level, year]}
+    columns:
+      - name: capital
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["Roma", "Parigi", "Madrid", "Berlino", "Lisbona", "Vienna"]}}
+      - name: country_code
+        tests: [not_null]
+      - name: level
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["citta", "nuts3", "nuts2", "paese"]}}
+      - name: year
+        tests: [not_null]
+      - name: territory_codes
+        description: Codici Eurostat (sommati se più di uno, es. PT1A0+PT1B0).
+        tests: [not_null]
+      - name: territory_description
+        description: Cosa copre il territorio confrontato.
+        tests: [not_null]
+      - name: equivalent_to_city
+        description: true se il territorio coincide con il comune della capitale.
+        tests: [not_null]
+      - name: is_preferred_comparison
+        description: true per il territorio più omogeneo della capitale (una sola serie per capitale e anno, dal 2020).
+        tests: [not_null]
+      - name: comparison_note
+        description: Cosa copre la serie di confronto preferita.
+      - name: is_excluded_from_comparison
+        description: true per Madrid città (ES001C), dato Eurostat incoerente tenuto ma da non confrontare.
+        tests: [not_null]
+      - name: nights
+        description: Presenze totali.
+        tests: [not_null, {between: {arguments: {min_value: 0}}}]
+      - name: domestic_nights
+        description: Presenze di residenti nel paese (ricostruite come totale − non residenti dove manca il dato, is_derived).
+      - name: foreign_nights
+        description: Presenze di non residenti.
+      - name: foreign_share
+        description: Quota straniera = presenze non residenti / presenze totali.
+        tests: [{between: {arguments: {min_value: 0, max_value: 1}}}]
+      - name: arrivals
+        description: Arrivi (solo nuts2 e paese).
+      - name: foreign_arrivals
+      - name: average_stay
+        description: Permanenza media = presenze / arrivi (solo nuts2 e paese).
+        tests: [{between: {arguments: {min_value: 1, max_value: 30}}}]
+      - name: nights_yoy_change
+      - name: arrivals_yoy_change
+      - name: index_base_year
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: [2019, 2023]}}
+      - name: nights_index
+        description: Numero indice delle presenze (anno base = 100).
+      - name: arrivals_index
+      - name: index_crosses_break
+        description: true se tra l'anno base e l'anno della riga (base esclusa) cade una rottura di serie della stessa serie.
+        tests: [not_null]
+      - name: index_break_reason
+      - name: is_derived
+        tests: [not_null]
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: series_note
+        description: Note non di rottura (es. cambio di codice di Lisbona, stesso territorio).
+      - name: is_imputed
+        description: Presenze italiane identiche in anni consecutivi (valori replicati da Istat, es. Lazio 2011-2013).
+        tests: [not_null]
+      - name: is_repeated_value
+        tests: [not_null]
+      - name: is_quality_issue
+        tests: [not_null]
+      - name: quality_note
+      - name: is_estimated
+        tests: [not_null]
+      - name: is_provisional
+        description: Flag p oppure ultimo anno pubblicato del dataset.
+        tests: [not_null]
+      - name: datasets
+      - name: fonte
+        tests: [not_null, {accepted_values: {arguments: {values: ["eurostat"]}}}]
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_capitals_short_stay
+    description: >
+      Notti in alloggi prenotati su piattaforme (statistiche sperimentali Eurostat da Airbnb, Booking, Expedia Group e,
+      fino al 2024, Tripadvisor: dal 2025 3 piattaforme invece di 4, is_coverage_change) per capitale × livello
+      (citta, nuts3, nuts2, paese) × anno, 2018→, con soggiorni e notti affittate (solo città), variazione annua,
+      indice base {{ var('index_base_year') }} e rapporti con le presenze negli esercizi ricettivi della stessa area e
+      anno. Le piattaforme coprono solo alloggi NACE 55.2 (non alberghi né campeggi) e una parte di ciò che rilevano è
+      già contata in tour_occ (sovrapposizione con i registri nazionali, metadati ESMS): i rapporti sono un confronto,
+      NON una quota, e le due grandezze non vanno mai sommate. platform_to_accommodation_ratio usa il totale esercizi
+      I551-I553; platform_to_i552_ratio usa gli alloggi per brevi soggiorni I552, che Eurostat pubblica solo per NUTS2 e
+      paese. I rapporti sono calcolati solo se l'area coincide (area_id; Lisbona PT170 = PT1A0 + PT1B0) e, per città e
+      NUTS3, dal 2020. NUTS2 annuale dal mensile tour_ce_omn12 (month_code TOTAL). Roma e Italia 2025: il denominatore
+      ha la rottura CIN (is_accommodation_series_break). Madrid città: denominatore escluso dal confronto.
+    tests:
+      - unique_combination:
+          arguments: {columns: [capital, level, year]}
+    columns:
+      - name: capital
+        tests: [not_null]
+      - name: country_code
+        tests: [not_null]
+      - name: level
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["citta", "nuts3", "nuts2", "paese"]}}
+      - name: year
+        tests: [not_null]
+      - name: territory_codes
+        tests: [not_null]
+      - name: area_id
+        tests: [not_null]
+      - name: territory_description
+        tests: [not_null]
+      - name: equivalent_to_city
+        tests: [not_null]
+      - name: is_preferred_comparison
+        tests: [not_null]
+      - name: comparison_note
+      - name: is_excluded_from_comparison
+        description: true se il denominatore (presenze) è escluso dal confronto (Madrid città).
+        tests: [not_null]
+      - name: platform_nights
+        description: Notti trascorse (ospiti × notti) in alloggi prenotati su piattaforme.
+        tests: [not_null, {between: {arguments: {min_value: 0}}}]
+      - name: platform_foreign_nights
+      - name: platform_foreign_share
+        tests: [{between: {arguments: {min_value: 0, max_value: 1}}}]
+      - name: platform_stays
+        description: Soggiorni (prenotazioni), solo città.
+      - name: platform_nights_rented
+        description: Notti affittate (unità × notti, senza moltiplicare per gli ospiti), solo città.
+      - name: accommodation_nights
+        description: Presenze negli esercizi ricettivi (tour_occ_*, I551-I553) della stessa area e anno.
+      - name: accommodation_nights_i552
+        description: Presenze negli alloggi per vacanze e brevi soggiorni (I552), solo NUTS2 e paese.
+      - name: accommodation_territory_codes
+      - name: is_same_territory
+        description: true se piattaforme e presenze si riferiscono alla stessa area (area_id).
+        tests: [not_null]
+      - name: platform_to_accommodation_ratio
+        description: Notti su piattaforme / presenze negli esercizi I551-I553 (confronto, non quota).
+        tests: [{between: {arguments: {min_value: 0, max_value: 5}}}]
+      - name: platform_to_i552_ratio
+        description: Notti su piattaforme / presenze negli alloggi I552 (confronto, non quota; può superare 1).
+        tests: [{between: {arguments: {min_value: 0, max_value: 20}}}]
+      - name: platform_nights_yoy_change
+      - name: index_base_year
+        tests: [not_null]
+      - name: platform_nights_index
+      - name: index_crosses_break
+        tests: [not_null]
+      - name: index_break_reason
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: is_accommodation_series_break
+        description: Rottura di serie nel denominatore (presenze), es. CIN 2025 per Roma e Italia.
+        tests: [not_null]
+      - name: accommodation_break_reason
+      - name: is_coverage_change
+        description: true dal 2025 (Tripadvisor non contribuisce più, da 4 a 3 piattaforme).
+        tests: [not_null]
+      - name: series_note
+      - name: is_quality_issue
+        tests: [not_null]
+      - name: quality_note
+      - name: is_provisional
+        tests: [not_null]
+      - name: fonte
+        tests: [not_null, {accepted_values: {arguments: {values: ["eurostat"]}}}]
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_capitals_short_stay_monthly
+    description: >
+      Piattaforme mensili (Eurostat tour_ce_omn12) per capitale × livello (nuts2, paese, ue27) × anno × mese, 2018-01→
+      (ritardo ~6 mesi): notti, notti di non residenti, quota straniera, soggiorni, notti affittate e variazione sullo
+      stesso mese dell'anno precedente. Non esiste il dettaglio mensile per città o NUTS3. Lisbona: PT17 fino al 2023,
+      PT1A + PT1B dal 2024 (cambio di codice, stesso territorio). Dal 2025 Tripadvisor non contribuisce più
+      (is_coverage_change).
+    tests:
+      - unique_combination:
+          arguments: {columns: [capital, level, year, month]}
+    columns:
+      - name: capital
+        tests: [not_null]
+      - name: country_code
+        tests: [not_null]
+      - name: level
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["nuts2", "paese", "ue27"]}}
+      - name: year
+        tests: [not_null]
+      - name: month
+        tests: [not_null, {between: {arguments: {min_value: 1, max_value: 12}}}]
+      - name: period_key
+        tests: [not_null]
+      - name: territory_codes
+        tests: [not_null]
+      - name: territory_description
+      - name: equivalent_to_city
+      - name: platform_nights
+        tests: [not_null]
+      - name: platform_foreign_nights
+      - name: platform_foreign_share
+        tests: [{between: {arguments: {min_value: 0, max_value: 1}}}]
+      - name: platform_stays
+      - name: platform_nights_rented
+      - name: platform_nights_prev_year
+      - name: platform_nights_yoy_change
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: series_note
+      - name: is_coverage_change
+        tests: [not_null]
+      - name: is_quality_issue
+        tests: [not_null]
+      - name: quality_note
+      - name: is_provisional
+        tests: [not_null]
+      - name: fonte
+        tests: [not_null, {accepted_values: {arguments: {values: ["eurostat"]}}}]
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_rome_market_share
+    description: >
+      Sezione 3c2 (torta vs fetta), solo dati Eurostat (nessuna integrazione con Istat). Quota di Roma (NUTS3 ITI43,
+      provincia / Città metropolitana) sulle presenze negli esercizi ricettivi (I551-I553): domestico_italia
+      (residenti, su Italia residenti), internazionale_italia (non residenti, su Italia non residenti),
+      non_residenti_ue27 (non residenti, su UE27 non residenti). Per la UE27 "non residenti" significa non residenti
+      nel paese della struttura: include i flussi tra paesi UE, non è il turismo extra-UE. Roma NUTS3 esiste in
+      Eurostat solo dal 2020: gli anni precedenti mancano e non sono riempiti con Istat. 2025: rottura CIN per Roma e
+      Italia (il denominatore Italia cresce per l'inclusione degli alloggi non imprenditoriali: la quota domestica
+      scende da 6,29% a 5,70% per questo motivo); anche il denominatore UE27 comprende il nuovo segmento italiano
+      (circa +47,7 M di presenze di non residenti in Italia), segnalato in series_note.
+    tests:
+      - unique_combination:
+          arguments: {columns: [year, market_scope]}
+    columns:
+      - name: year
+        tests: [not_null]
+      - name: market_scope
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["domestico_italia", "internazionale_italia", "non_residenti_ue27"]}}
+      - name: residence
+        tests: [not_null]
+      - name: rome_territory_codes
+        tests: [not_null, {accepted_values: {arguments: {values: ["ITI43"]}}}]
+      - name: rome_territory_description
+      - name: rome_nights
+        tests: [not_null]
+      - name: reference_territory_codes
+        tests: [not_null]
+      - name: reference_description
+      - name: reference_nights
+        tests: [not_null]
+      - name: market_share
+        description: Quota di mercato = presenze a Roma del mercato / presenze del mercato nell'area di riferimento.
+        tests: [not_null, {between: {arguments: {min_value: 0, max_value: 1}}}]
+      - name: is_derived
+        tests: [not_null]
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: series_note
+      - name: is_quality_issue
+        tests: [not_null]
+      - name: quality_note
+      - name: is_estimated
+        tests: [not_null]
+      - name: is_provisional
+        tests: [not_null]
+      - name: fonte
+        tests: [not_null, {accepted_values: {arguments: {values: ["eurostat"]}}}]
+      - name: snapshot_date
+        tests: [not_null]
+
+  - name: mart_capitals_air_passengers
+    description: >
+      Passeggeri aerei (Eurostat avia_paoa, PAS_CRD = arrivi + partenze, linea + charter, nazionali + internazionali)
+      per capitale × periodo (anno 2008→; mese fino a 2026, ultimo mese diverso per paese), sommando gli aeroporti della
+      capitale (Roma FCO + CIA; Parigi CDG + ORY; Berlino Schönefeld/BER + Tegel fino al 2020 + Tempelhof 2008-09;
+      Madrid, Lisbona e Vienna un aeroporto). Variazione annua (mensile: stesso mese dell'anno prima) e indice
+      {{ var('index_base_year') }} = 100 (mensile: stesso mese del {{ var('index_base_year') }}). Berlino 2020 è marcato
+      come rottura di serie (BER eredita il codice di Schönefeld e sostituisce Tegel): il totale della città resta
+      confrontabile, la serie del singolo aeroporto no.
+    tests:
+      - unique_combination:
+          arguments: {columns: [capital, period_type, period_key]}
+    columns:
+      - name: capital
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["Roma", "Parigi", "Madrid", "Berlino", "Lisbona", "Vienna"]}}
+      - name: country_code
+        tests: [not_null]
+      - name: period_type
+        tests: [not_null, {accepted_values: {arguments: {values: ["anno", "mese"]}}}]
+      - name: year
+        tests: [not_null]
+      - name: month
+      - name: period_key
+        tests: [not_null]
+      - name: airport_codes
+        description: Aeroporti sommati.
+        tests: [not_null]
+      - name: n_airports
+        tests: [not_null]
+      - name: territory_description
+      - name: passengers
+        description: Passeggeri trasportati (arrivi + partenze).
+        tests: [not_null, {between: {arguments: {min_value: 0}}}]
+      - name: arriving_passengers
+      - name: departing_passengers
+      - name: passengers_prev_year
+      - name: passengers_yoy_change
+      - name: index_base_year
+        tests: [not_null]
+      - name: passengers_index
+      - name: is_series_break
+        tests: [not_null]
+      - name: series_break_reason
+      - name: series_note
+      - name: is_quality_issue
+        tests: [not_null]
+      - name: quality_note
+      - name: is_provisional
+        tests: [not_null]
+      - name: dataset
+      - name: fonte
+        tests: [not_null, {accepted_values: {arguments: {values: ["eurostat"]}}}]
+      - name: snapshot_date
+        tests: [not_null]

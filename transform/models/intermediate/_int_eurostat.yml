@@ -1,0 +1,132 @@
+version: 2
+
+models:
+  - name: int_eurostat__capitals
+    description: >
+      Fatto armonizzato Eurostat per il confronto di Roma con le capitali europee (ultimo snapshot di ogni tabella).
+      Una riga = dataset × capitale × livello × periodo × misura × residenza × tipologia NACE. I codici Eurostat sono
+      ricondotti a capitale/livello con il seed `capitali` e i periodi di validità; i codici validi insieme sono sommati
+      (Lisbona PT1A0 + PT1B0 / PT1A + PT1B, aeroporti di Roma, Parigi e Berlino) e la riga ha is_aggregated = true.
+      Righe dei codici fuori validità escluse (es. piattaforme PT170 nel 2024, sovrapposto a PT1A0 + PT1B0).
+      I residenti mancanti (paesi e NUTS2 2008-2010, 2012) sono ricostruiti come TOTAL − FOR (is_derived = true).
+      Dataset diversi (presenze negli esercizi, piattaforme, aeroporti) non vanno mai sommati tra loro.
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [dataset, capital, level, period_key, measure, residence, accommodation_code]
+    columns:
+      - name: dataset
+        description: Tabella bronze di origine.
+        tests: [not_null]
+      - name: ambito
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["presenze", "piattaforme", "aeroporti"]}}
+      - name: capital
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["Roma", "Parigi", "Madrid", "Berlino", "Lisbona", "Vienna", "UE27"]}}
+      - name: country_code
+        tests: [not_null]
+      - name: level
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["citta", "nuts3", "nuts2", "paese", "aeroporti", "ue27"]}}
+      - name: period_type
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["anno", "mese"]}}
+      - name: year
+        tests: [not_null]
+      - name: month
+        description: Mese (1-12), nullo per i dati annuali.
+      - name: period_key
+        tests: [not_null]
+      - name: measure
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["presenze", "arrivi", "notti_piattaforme", "soggiorni_piattaforme", "notti_affittate_piattaforme", "passeggeri", "passeggeri_arrivi", "passeggeri_partenze"]
+      - name: residence
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["totale", "residenti", "non_residenti"]}}
+      - name: accommodation_code
+        description: NACE (I551-I553 totale esercizi, I551, I552, I553, I552_I553) per le presenze; TOTAL altrove.
+        tests: [not_null]
+      - name: obs_value
+        tests: [not_null]
+      - name: obs_flag
+        description: Flag Eurostat dei codici sommati (concatenati).
+      - name: territory_codes
+        description: Codici Eurostat sommati, separati da "+".
+        tests: [not_null]
+      - name: area_id
+        description: Area geografica (uguale per codici diversi che coprono lo stesso territorio, es. PT170 = PT1A0+PT1B0).
+        tests: [not_null]
+      - name: n_codes
+        tests: [not_null]
+      - name: is_aggregated
+        description: true se la riga somma più codici Eurostat.
+        tests: [not_null]
+      - name: territory_description
+        description: Cosa copre il territorio (dal seed capitali).
+        tests: [not_null]
+      - name: equivalent_to_city
+        description: true se il territorio coincide con il comune della capitale.
+        tests: [not_null]
+      - name: is_preferred_comparison
+        description: true per il territorio più omogeneo della capitale (seed capitali.livello_confronto).
+        tests: [not_null]
+      - name: comparison_note
+        description: Cosa copre il territorio di confronto preferito.
+      - name: is_excluded_from_comparison
+        description: true per Madrid città (ES001C, presenze), dato incoerente tenuto ma escluso dai confronti.
+        tests: [not_null]
+      - name: is_derived
+        description: true per i residenti ricostruiti come totale − non residenti.
+        tests: [not_null]
+      - name: is_series_break
+        description: >
+          Rottura di serie: eventi "rottura" del seed eventi_serie_eurostat (CIN 2025 per Roma e Italia a ogni livello,
+          coerente con i marts Istat; Lazio 2022; BER 2020), flag Eurostat b sul dato o su una sua componente NACE
+          (il 2012 è segnato da Eurostat solo su I552/I553/I552_I553: il totale I551-I553 eredita la rottura).
+          Il cambio di codice di Lisbona non è una rottura (stesso territorio): è in series_note.
+        tests: [not_null]
+      - name: series_break_reason
+      - name: series_note
+        description: Note di serie che non sono rotture (cambio di codice di Lisbona, piattaforme senza Tripadvisor dal 2025, UE27 2025).
+      - name: is_coverage_change
+        description: true per le piattaforme dal 2025 (Tripadvisor non contribuisce più; da 4 a 3 piattaforme).
+        tests: [not_null]
+      - name: is_repeated_value
+        description: Valore identico all'anno precedente (stesso mese per i mensili).
+        tests: [not_null]
+      - name: is_imputed
+        description: >
+          Dati italiani (presenze) con valori identici in anni consecutivi: Istat replica l'ultimo anno disponibile
+          (es. Lazio 2011-2013, 30.680.979 presenze). Vero per tutti gli anni della sequenza.
+        tests: [not_null]
+      - name: is_estimated
+        description: Flag Eurostat e (stima).
+        tests: [not_null]
+      - name: is_quality_issue
+        description: >
+          Problema di qualità: nota del seed (Madrid città), flag Eurostat u (bassa affidabilità), aggregato con meno
+          codici di quelli attesi nell'anno.
+        tests: [not_null]
+      - name: quality_note
+      - name: is_provisional
+        description: >
+          Flag Eurostat p, oppure ultimo anno del dataset annuale (per i mensili: mesi dell'ultimo anno annuale pubblicato
+          e successivi). Stessa regola di Istat; si aggiorna da solo.
+        tests: [not_null]
+      - name: dataset_last_year
+        description: Ultimo anno del dataset annuale di riferimento (base della regola is_provisional).
+      - name: fonte
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ["eurostat"]}}
+      - name: snapshot_date
+        tests: [not_null]

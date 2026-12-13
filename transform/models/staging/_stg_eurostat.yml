@@ -1,0 +1,607 @@
+# Staging Eurostat: solo rinomina e tipizzazione; tutte le righe di tutti gli snapshot (l'ultimo snapshot si sceglie in intermediate).
+version: 2
+models:
+- name: stg_eurostat__nights_nuts3_annual
+  description: Presenze negli esercizi ricettivi per NUTS3 (tour_occ_nin3), 2020→. Lisbona PT170 fino al 2022, PT1A0/PT1B0
+    dal 2023.
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - residence_code
+        - unit_code
+        - nace_code
+        - geo_code
+        - time_period
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: residence_code
+    tests:
+    - not_null
+    - &id001
+      accepted_values:
+        arguments:
+          values:
+          - TOTAL
+          - DOM
+          - FOR
+  - name: nace_code
+    tests:
+    - not_null
+    - &id002
+      accepted_values:
+        arguments:
+          values:
+          - I551-I553
+          - I551
+          - I552
+          - I553
+          - I552_I553
+  - name: unit_code
+    tests:
+    - accepted_values:
+        arguments:
+          values:
+          - NR
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__nights_nuts2_annual
+  description: Presenze per NUTS2 (tour_occ_nin2), 2008→, 5 voci NACE. Residenti (DOM) mancanti 2008-2010 e 2012.
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - residence_code
+        - unit_code
+        - nace_code
+        - geo_code
+        - time_period
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: residence_code
+    tests:
+    - not_null
+    - *id001
+  - name: nace_code
+    tests:
+    - not_null
+    - *id002
+  - name: unit_code
+    tests:
+    - accepted_values:
+        arguments:
+          values:
+          - NR
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__arrivals_nuts2_annual
+  description: Arrivi per NUTS2 (tour_occ_arn2), 2008→. Residenti (DOM) mancanti 2008-2010 e 2012.
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - residence_code
+        - unit_code
+        - nace_code
+        - geo_code
+        - time_period
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: residence_code
+    tests:
+    - not_null
+    - *id001
+  - name: nace_code
+    tests:
+    - not_null
+    - *id002
+  - name: unit_code
+    tests:
+    - accepted_values:
+        arguments:
+          values:
+          - NR
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__nights_country_annual
+  description: Presenze per paese e UE27 (tour_occ_ninat), 2008→. DOM mancanti 2008-2010 e 2012 tranne UE27.
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - residence_code
+        - unit_code
+        - nace_code
+        - geo_code
+        - time_period
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: residence_code
+    tests:
+    - not_null
+    - *id001
+  - name: nace_code
+    tests:
+    - not_null
+    - *id002
+  - name: unit_code
+    tests:
+    - accepted_values:
+        arguments:
+          values:
+          - NR
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__arrivals_country_annual
+  description: Arrivi per paese e UE27 (tour_occ_arnat), 2008→.
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - residence_code
+        - unit_code
+        - nace_code
+        - geo_code
+        - time_period
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: residence_code
+    tests:
+    - not_null
+    - *id001
+  - name: nace_code
+    tests:
+    - not_null
+    - *id002
+  - name: unit_code
+    tests:
+    - accepted_values:
+        arguments:
+          values:
+          - NR
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__nights_city_annual
+  description: Presenze per città Urban Audit (tour_occ_ninc), 2020→. Per Parigi, Madrid, Lisbona e Vienna è la greater city.
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - residence_code
+        - unit_code
+        - nace_code
+        - geo_code
+        - time_period
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: residence_code
+    tests:
+    - not_null
+    - *id001
+  - name: nace_code
+    tests:
+    - not_null
+    - *id002
+  - name: unit_code
+    tests:
+    - accepted_values:
+        arguments:
+          values:
+          - NR
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__short_stay_platforms_nuts3_annual
+  description: Notti trascorse in alloggi prenotati su piattaforme (tour_ce_oan3, NGT_SP) per NUTS3, paese e UE27, 2018→.
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - indicator_code
+        - residence_code
+        - unit_code
+        - geo_code
+        - time_period
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: indicator_code
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - NGT_SP
+          - STY
+          - LSTY
+  - name: residence_code
+    tests:
+    - not_null
+    - *id001
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__short_stay_platforms_city_annual
+  description: 'Piattaforme per città (tour_ce_oarc): NGT_SP notti, STY soggiorni, LSTY notti affittate; 2018→.'
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - indicator_code
+        - residence_code
+        - unit_code
+        - geo_code
+        - time_period
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: indicator_code
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - NGT_SP
+          - STY
+          - LSTY
+  - name: residence_code
+    tests:
+    - not_null
+    - *id001
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__short_stay_platforms_nuts2_monthly
+  description: Piattaforme mensili per NUTS2, paese e UE27 (tour_ce_omn12), 2018-01→. month_code M01-M12 o TOTAL (anno).
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - indicator_code
+        - residence_code
+        - unit_code
+        - geo_code
+        - time_period
+        - month_code
+  columns:
+  - name: geo_code
+    tests:
+    - not_null
+  - name: indicator_code
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - NGT_SP
+          - STY
+          - LSTY
+  - name: residence_code
+    tests:
+    - not_null
+    - *id001
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+  - name: month_code
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - M01
+          - M02
+          - M03
+          - M04
+          - M05
+          - M06
+          - M07
+          - M08
+          - M09
+          - M10
+          - M11
+          - M12
+          - TOTAL
+- name: stg_eurostat__air_passengers_airport_annual
+  description: 'Passeggeri annuali per aeroporto (avia_paoa): PAS_CRD totale, _ARR arrivi, _DEP partenze; 2008→.'
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - airport_code
+        - measure_code
+        - schedule_code
+        - coverage_code
+        - unit_code
+        - time_period
+  columns:
+  - name: airport_code
+    tests:
+    - not_null
+  - name: measure_code
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - PAS_CRD
+          - PAS_CRD_ARR
+          - PAS_CRD_DEP
+  - name: frequency
+    tests:
+    - accepted_values:
+        arguments:
+          values:
+          - A
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+- name: stg_eurostat__air_passengers_airport_monthly
+  description: Passeggeri mensili per aeroporto (avia_paoa), 2008-01→.
+  tests:
+  - unique_combination:
+      arguments:
+        columns:
+        - snapshot_date
+        - airport_code
+        - measure_code
+        - schedule_code
+        - coverage_code
+        - unit_code
+        - time_period
+  columns:
+  - name: airport_code
+    tests:
+    - not_null
+  - name: measure_code
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - PAS_CRD
+          - PAS_CRD_ARR
+          - PAS_CRD_DEP
+  - name: frequency
+    tests:
+    - accepted_values:
+        arguments:
+          values:
+          - M
+  - name: year
+    tests:
+    - not_null
+  - name: obs_value
+    description: Valore (conteggio).
+    tests:
+    - not_null
+  - name: obs_flag
+    description: Flag Eurostat (b rottura di serie, e stima, u bassa affidabilità, p provvisorio, ...; anche combinati).
+  - name: conf_status
+    description: Stato di confidenzialità (C = confidenziale, valore comunque pubblicato).
+  - name: fonte
+    tests:
+    - not_null
+    - accepted_values:
+        arguments:
+          values:
+          - eurostat
+  - name: snapshot_date
+    tests:
+    - not_null
+  - name: month
+    tests:
+    - not_null
+    - between:
+        arguments:
+          min_value: 1
+          max_value: 12

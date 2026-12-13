@@ -1,0 +1,13 @@
+capitale,livello,ambito,anno,tipo,motivo
+Roma,citta,presenze,2025,rottura,"CIN: dal 2025 Istat include gli alloggi in affitto non imprenditoriali (Italia 535 M di presenze con, 481 M senza)"
+Roma,nuts3,presenze,2025,rottura,"CIN: dal 2025 Istat include gli alloggi in affitto non imprenditoriali (Italia 535 M di presenze con, 481 M senza)"
+Roma,nuts2,presenze,2025,rottura,"CIN: dal 2025 Istat include gli alloggi in affitto non imprenditoriali (Italia 535 M di presenze con, 481 M senza)"
+Roma,paese,presenze,2025,rottura,"CIN: dal 2025 Istat include gli alloggi in affitto non imprenditoriali (Italia 535 M di presenze con, 481 M senza)"
+Roma,nuts2,presenze,2022,rottura,"Lazio: discontinuità nei dati Istat (flag comunale (a), enti intermedi); la permanenza media passa da 2,8 a 3,95"
+UE27,ue27,presenze,2025,nota,"Il totale UE27 include dal 2025 il nuovo segmento italiano delle locazioni non imprenditoriali (circa +47,7 M di presenze di non residenti in Italia)"
+Berlino,aeroporti,aeroporti,2020,rottura,"Berlino: apertura di BER (ott. 2020, codice EDDB ereditato da Schönefeld) e chiusura di Tegel (nov. 2020)"
+Lisbona,nuts3,presenze,2023,cambio_codice,"Lisbona: cambio di codice NUTS 2024 (PT170 → PT1A0 + PT1B0), stesso territorio"
+Lisbona,nuts2,presenze,2023,cambio_codice,"Lisbona: cambio di codice NUTS 2024 (PT17 → PT1A + PT1B), stesso territorio"
+Lisbona,nuts3,piattaforme,2024,cambio_codice,"Lisbona: cambio di codice NUTS 2024 (PT170 → PT1A0 + PT1B0), stesso territorio"
+Lisbona,nuts2,piattaforme,2024,cambio_codice,"Lisbona: cambio di codice NUTS 2024 (PT17 → PT1A + PT1B), stesso territorio"
+tutte,tutti,piattaforme,2025,cambio_copertura,"Piattaforme: dal 2025 Tripadvisor non contribuisce più (uscito a novembre 2024), da 4 a 3 piattaforme"

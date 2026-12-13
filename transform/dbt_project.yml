@@ -24,11 +24,10 @@ vars:
   # blocco di valori imputati da Istat per la provincia di Roma (replica dell'ultimo anno disponibile)
   imputed_start_year: 2009
   imputed_end_year: 2014
-  # primo anno con dati provvisori (Stat Flash IV trim. 2025 del 9/3/2026; il definitivo esce ~14 mesi dopo).
-  # Da spostare in avanti quando Istat pubblica i dati annuali definitivi.
-  first_provisional_year: 2025
   # anno base dei numeri indice (100 = anno base)
   index_base_year: 2019
+  # Eurostat città/NUTS3 (serie dal 2020, senza 2019): anno base alternativo = primo anno pienamente post-pandemia
+  capitals_fallback_index_base_year: 2023
 
 models:
   tourism_datalake:

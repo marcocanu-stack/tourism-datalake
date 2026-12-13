@@ -22,3 +22,31 @@ sources:
         description: ZIP Istat, tutti i comuni, mensile ultimi 4 anni (2022-01→), solo totale esercizi × totale clienti.
       - name: movimento_clienti_provinciale_paese_tipologia
         description: ZIP Istat, tutte le province, annuale 2019→, paese/regione di residenza (codici Istat a 3 cifre) × 7 tipologie raggruppate.
+
+  - name: eurostat
+    description: Eurostat – turismo (tour_occ_*, tour_ce_*) e traffico aereo (avia_paoa) per Roma e le capitali UE (vedi docs/fonti.md).
+    meta:
+      external_location: "read_parquet('{{ env_var('DATA_ROOT', '../data') }}/bronze/eurostat/{name}/*/*.parquet', union_by_name = true, hive_partitioning = false)"
+    tables:
+      - name: nights_nuts3_annual
+        description: tour_occ_nin3, presenze per NUTS3 (2020→), solo I551-I553.
+      - name: nights_nuts2_annual
+        description: tour_occ_nin2, presenze per NUTS2 (2008→), 5 voci NACE.
+      - name: arrivals_nuts2_annual
+        description: tour_occ_arn2, arrivi per NUTS2 (2008→).
+      - name: nights_country_annual
+        description: tour_occ_ninat, presenze per paese e UE27 (2008→).
+      - name: arrivals_country_annual
+        description: tour_occ_arnat, arrivi per paese e UE27 (2008→).
+      - name: nights_city_annual
+        description: tour_occ_ninc, presenze per città Urban Audit (2020→).
+      - name: short_stay_platforms_nuts3_annual
+        description: tour_ce_oan3, notti prenotate su piattaforme per NUTS3, paesi e UE27 (2018→).
+      - name: short_stay_platforms_city_annual
+        description: tour_ce_oarc, notti, soggiorni e notti affittate su piattaforme per città (2018→).
+      - name: short_stay_platforms_nuts2_monthly
+        description: tour_ce_omn12, piattaforme per NUTS2/paese/UE27 mensili (2018-01→); month_code M01-M12 o TOTAL.
+      - name: air_passengers_airport_annual
+        description: avia_paoa annuale, passeggeri per aeroporto (2008→).
+      - name: air_passengers_airport_monthly
+        description: avia_paoa mensile, passeggeri per aeroporto (2008-01→).

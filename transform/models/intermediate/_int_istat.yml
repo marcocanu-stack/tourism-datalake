@@ -88,7 +88,8 @@ models:
         tests: [not_null]
       - name: is_provisional
         description: >
-          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (regola in docs/fonti.md).
+          Dato provvisorio: obs_status 'p', oppure ultimo anno pubblicato del dataset annuale (per i mensili: mesi
+          dell'ultimo anno annuale e successivi). Si aggiorna da solo quando esce l'anno successivo (vedi docs/fonti.md).
         tests: [not_null]
       - name: is_repeated_value
         description: >

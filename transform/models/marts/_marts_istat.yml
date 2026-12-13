@@ -91,8 +91,8 @@ models:
         tests: [not_null]
       - name: is_provisional
         description: >
-          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
-          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+          Dato provvisorio: obs_status 'p', oppure ultimo anno pubblicato del dataset annuale (per i mensili: mesi
+          dell'ultimo anno annuale e successivi). Si aggiorna da solo quando esce l'anno successivo (vedi docs/fonti.md).
         tests: [not_null]
       - name: istat_flag
         description: Flag comunale Istat (a)-(f), solo per il comune.
@@ -205,8 +205,8 @@ models:
         tests: [not_null]
       - name: is_provisional
         description: >
-          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
-          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+          Dato provvisorio: obs_status 'p', oppure ultimo anno pubblicato del dataset annuale (per i mensili: mesi
+          dell'ultimo anno annuale e successivi). Si aggiorna da solo quando esce l'anno successivo (vedi docs/fonti.md).
         tests: [not_null]
       - name: istat_flag
         description: Flag comunale Istat (a)-(f), solo per il comune.
@@ -305,8 +305,8 @@ models:
         tests: [not_null]
       - name: is_provisional
         description: >
-          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
-          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+          Dato provvisorio: obs_status 'p', oppure ultimo anno pubblicato del dataset annuale (per i mensili: mesi
+          dell'ultimo anno annuale e successivi). Si aggiorna da solo quando esce l'anno successivo (vedi docs/fonti.md).
         tests: [not_null]
       - name: dataset
         tests: [not_null]
@@ -417,8 +417,8 @@ models:
         tests: [not_null]
       - name: is_provisional
         description: >
-          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
-          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+          Dato provvisorio: obs_status 'p', oppure ultimo anno pubblicato del dataset annuale (per i mensili: mesi
+          dell'ultimo anno annuale e successivi). Si aggiorna da solo quando esce l'anno successivo (vedi docs/fonti.md).
         tests: [not_null]
       - name: dataset
         tests: [not_null]
@@ -505,8 +505,8 @@ models:
         tests: [not_null]
       - name: is_provisional
         description: >
-          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
-          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+          Dato provvisorio: obs_status 'p', oppure ultimo anno pubblicato del dataset annuale (per i mensili: mesi
+          dell'ultimo anno annuale e successivi). Si aggiorna da solo quando esce l'anno successivo (vedi docs/fonti.md).
         tests: [not_null]
       - name: dataset
         tests: [not_null]
@@ -572,8 +572,8 @@ models:
         tests: [not_null]
       - name: is_provisional
         description: >
-          Dato provvisorio: obs_status 'p' oppure anno >= {{ var('first_provisional_year') }} (Stat Flash Istat;
-          il definitivo annuale esce circa 14 mesi dopo). Vedi docs/fonti.md.
+          Dato provvisorio: obs_status 'p', oppure ultimo anno pubblicato del dataset annuale (per i mensili: mesi
+          dell'ultimo anno annuale e successivi). Si aggiorna da solo quando esce l'anno successivo (vedi docs/fonti.md).
         tests: [not_null]
       - name: fonte
         tests:

@@ -7,6 +7,10 @@ description: Cruscotto della DMO di Roma – prospettiva Marketing, performance 
 select max(snapshot_date) as snapshot_date from gold.mart_annual_volumes
 ```
 
+```sql meta_eurostat
+select max(snapshot_date) as snapshot_date from gold.mart_capitals_tourism
+```
+
 ```sql totale
 select year, nights, nights_yoy_change, arrivals, average_stay, is_provisional, is_series_break
 from gold.mart_annual_volumes
@@ -84,17 +88,55 @@ join st s19 on s19.year = 2019
 - [Dove dormono i turisti](/strutture-ricettive) – presenze per cluster ricettivo, crescita cumulata, specializzazione per mercato.
 - [Concentrazione](/concentrazione) – indice di Herfindahl-Hirschman su mercati, mesi e comparti.
 
+### Confronto europeo (Eurostat)
+
+```sql home_capitali
+with c as (select * from gold.mart_capitals_tourism where is_preferred_comparison and nights_index is not null),
+u as (select * from c where year = (select max(year) from c)),
+ok as (select * from u where not index_crosses_break order by nights_index desc limit 1),
+roma as (select * from u where capital = 'Roma')
+select 'Nel ' || ok.year::int || ' la crescita delle presenze dal ' || ok.index_base_year::int || ' più alta tra le capitali con serie confrontabile è di '
+    || ok.capital || ' (indice ' || printf('%.0f', (ok.nights_index)) || '); Roma è a ' || printf('%.0f', (roma.nights_index))
+    || case when roma.index_crosses_break then ', ma la serie attraversa la rottura CIN del 2025.' else '.' end as testo
+from ok, roma
+```
+
+```sql home_affitti
+select 'Nel ' || year::int || ' Roma (comune) ha ' || (case when platform_nights >= 1e9 then replace(printf('%.2f', (platform_nights) / 1e9), '.', ',') || ' miliardi di' when platform_nights >= 1e6 then replace(printf('%.1f', (platform_nights) / 1e6), '.', ',') || ' milioni di' when platform_nights >= 1000 then (round(platform_nights)::bigint // 1000)::varchar || '.' || lpad((round(platform_nights)::bigint % 1000)::varchar, 3, '0') else round(platform_nights)::bigint::varchar end) || ' notti su piattaforme, '
+    || (replace(printf('%+.1f', (platform_nights_yoy_change) * 100), '.', ',') || '%') || ' sull''anno prima'
+    || case when is_coverage_change then ' (dati senza Tripadvisor).' else '.' end as testo
+from gold.mart_capitals_short_stay
+where capital = 'Roma' and level = 'citta' and year = (select max(year) from gold.mart_capitals_short_stay)
+```
+
+```sql home_quota
+with q as (select * from gold.mart_rome_market_share where market_scope = 'internazionale_italia'),
+u as (select * from q order by year desc limit 1),
+p as (select * from q where year = (select max(year) from q) - 1)
+select 'Nel ' || u.year::int || ' Roma ha il ' || (replace(printf('%.1f', (u.market_share) * 100), '.', ',') || '%') || ' delle presenze dei non residenti in Italia ('
+    || (replace(printf('%+.1f', (u.market_share - p.market_share) * 100), '.', ',') || ' punti') || ' sull''anno prima' || case when u.is_series_break then ', rottura CIN' else '' end || ').' as testo
+from u, p
+```
+
+- [Confronto capitali](/confronto-capitali) – Roma, Parigi, Madrid, Berlino, Lisbona e Vienna: presenze, numeri indice, quota straniera, permanenza media, passeggeri aerei. <Value data={home_capitali} column=testo/>
+- [Affitti brevi](/affitti-brevi) – notti in alloggi prenotati su piattaforme e confronto con gli esercizi ricettivi. <Value data={home_affitti} column=testo/>
+- [Quota di mercato di Roma](/quota-mercato) – la fetta di Roma sulle presenze in Italia e nella UE27 e la dimensione del mercato. <Value data={home_quota} column=testo/>
+
 ## Nota metodologica
 
 - **Fonte**: Istat, *Movimento dei clienti negli esercizi ricettivi* (API SDMX e file di download massivo), licenza CC BY 4.0. Le tabelle sono calcolate dal datalake del progetto (dbt); il cruscotto non ricalcola le metriche.
+- **Fonte per il confronto europeo**: Eurostat (CC BY 4.0) – presenze negli esercizi ricettivi per città, NUTS3, NUTS2 e paese (tour_occ_*), notti su piattaforme online (tour_ce_*, statistiche sperimentali), passeggeri aerei (avia_paoa). Le pagine Confronto capitali, Affitti brevi e Quota di mercato usano solo Eurostat, mai sommato a Istat (per Roma i totali coincidono).
+- **Territori delle capitali**: non sono equivalenti (Roma città è il comune, Madrid NUTS3 l'intera Comunidad, Lisbona la greater city o l'area metropolitana, Parigi NUTS3 il comune). Si confronta un livello alla volta; la serie preferita sceglie per ogni capitale il territorio più vicino alla città. Madrid città (Urban Audit) è esclusa dai grafici perché il dato Eurostat è incoerente. Città e NUTS3 dal 2020 (numeri indice 2023 = 100), NUTS2 e paesi dal 2008 (2019 = 100).
+- **Piattaforme**: coprono solo alloggi per brevi soggiorni prenotati su Airbnb, Booking, Expedia (e Tripadvisor fino al 2024: dal 2025 i dati non lo comprendono); si sovrappongono in parte alle presenze negli esercizi ricettivi, quindi il loro rapporto non è una quota.
+- **Quota di mercato (torta vs fetta)**: presenze di Roma (provincia, NUTS3) / presenze del mercato in Italia o nella UE27, dal 2020; i non residenti nella UE27 comprendono i flussi tra paesi UE.
 - **Territori**: provincia di Roma dal 2008 (con dettaglio per paese di residenza); comune di Roma dal 2014 solo italiani/stranieri e alberghiero/extra-alberghiero, mensile solo totale dal 2022. Istat non pubblica il comune per paese.
 - **Formule**: permanenza media = presenze / arrivi; variazione tendenziale = mese / stesso mese anno prima − 1; contributo alla crescita = Δpresenze del mercato / presenze totali dell'anno prima; numero indice = valore / valore 2019 × 100; HHI = Σ (quota × 100)².
 - **Rotture di serie** (linee rosse sui grafici): B&B separati dagli altri esercizi dal 2011; riclassificazione delle tipologie nel 2015; gruppi di paesi diffusi solo dal 2014; flag Istat (a) per il comune nel 2023; dal 2025 le locazioni includono gli alloggi non imprenditoriali (CIN), quindi extra-alberghiero e totale 2025 non sono confrontabili con gli anni prima.
 - **Valori imputati** (area grigia, provincia 2009–2014): quando il dato manca Istat ripete l'ultimo anno disponibile. Le righe sono mostrate ma vanno lette con cautela.
 - **Dati provvisori** (area ocra): il 2025 è provvisorio; il definitivo esce circa 14 mesi dopo la fine dell'anno.
 - **Mercati**: Unione Europea e "Altri paesi europei non UE" sono aggregati Istat a composizione variabile (il Regno Unito è nell'UE fino al 2024) e non si ricostruiscono sommando i paesi. Ucraina e regioni italiane sono un dettaglio già compreso in altri mercati: non vanno sommati.
-- **Colori**: italiani sempre in rosso, stranieri sempre in blu; ogni cluster e ogni mercato ha un colore fisso.
+- **Colori**: italiani sempre in rosso, stranieri sempre in blu; ogni cluster e ogni mercato ha un colore fisso; capitali: Roma rosso, Parigi blu, Madrid ocra, Berlino verde, Lisbona porpora, Vienna terracotta, UE27 e riferimenti in grigio.
 
 ---
 
-Fonte: Istat (CC BY 4.0). Dati aggiornati al <Value data={meta} column=snapshot_date fmt="dd/mm/yyyy"/>.
+Fonte: Istat (CC BY 4.0); confronto europeo: Eurostat (CC BY 4.0). Dati Istat aggiornati al <Value data={meta} column=snapshot_date fmt="dd/mm/yyyy"/>, dati Eurostat al <Value data={meta_eurostat} column=snapshot_date fmt="dd/mm/yyyy"/>.

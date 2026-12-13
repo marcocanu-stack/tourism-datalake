@@ -40,6 +40,9 @@ Per disattivare la telemetria anonima di Evidence: `export SEND_ANONYMOUS_USAGE_
 | Mercati che spiegano la crescita | `pages/crescita-mercati.md` | 3c1 | `mart_market_growth_contribution` |
 | Dove dormono i turisti | `pages/strutture-ricettive.md` | 4a, 4b | `mart_accommodation_clusters`, `mart_cluster_market_specialization` |
 | Concentrazione | `pages/concentrazione.md` | Altro 4 | `mart_concentration_hhi`, `mart_annual_volumes` (nomi mercati) |
+| Confronto capitali | `pages/confronto-capitali.md` | Altro 3 | `mart_capitals_tourism`, `mart_capitals_air_passengers` |
+| Affitti brevi | `pages/affitti-brevi.md` | Altro 2, Altro 3 | `mart_capitals_short_stay`, `mart_capitals_short_stay_monthly` |
+| Quota di mercato di Roma | `pages/quota-mercato.md` | 3c2 | `mart_rome_market_share` |
 
 ## Tema
 
@@ -48,6 +51,9 @@ Per disattivare la telemetria anonima di Evidence: `export SEND_ANONYMOUS_USAGE_
   della palette, risolti in chiaro e scuro): italiani `serie-1`, stranieri `serie-2`, totale grigio;
   cluster 4-5 stelle `serie-3`, 1-3 stelle `serie-4`, locazioni `serie-5`, open-air `serie-6`, collettivo `serie-7`.
   Variazioni di segno: aumento rosso (`serie-1`), calo blu (`serie-2`), come la scala `diverging`.
+  Capitali (pagine Eurostat): Roma `serie-1`, Parigi `serie-2`, Madrid `serie-3`, Berlino `serie-4`, Lisbona `serie-5`,
+  Vienna `serie-6`; UE27 e riferimenti `serie-grigio`. Nel grafico delle presenze dell'ultimo anno Roma è rossa e le altre grigie.
+  La mappatura è nelle query delle pagine (TODO: spostarla in un seed dbt, come chiede THEME.md).
 - Caratteri (Cinzel, Source Serif 4, Inter) ospitati in locale con i pacchetti `@fontsource`, in `pages/+layout.svelte`.
 
 ## Osservazioni
@@ -62,6 +68,16 @@ all'italiana in SQL (`printf` + `replace`). Così le frasi seguono i filtri e i 
 - una frase che non ha senso per la selezione diventa NULL (con `||` basta un valore nullo) e il box la nasconde;
   se non resta nessuna frase il box non compare;
 - prima riga (`ordine` più basso) = osservazione più importante; 2–4 righe per box.
+
+## Pagine Eurostat (confronto europeo)
+
+- Solo tabelle gold Eurostat (`sources/gold/mart_capitals_*.sql`, `mart_rome_market_share.sql`), mai sommate a Istat.
+- Territori non equivalenti: un livello alla volta (serie preferita, città, NUTS3, NUTS2, paese), mai mescolati; tabella
+  dei territori con `comparison_note` / `territory_description`; nelle osservazioni ogni valore assoluto porta il territorio
+  (es. "Madrid (Comunidad de Madrid)"). Madrid città (`is_excluded_from_comparison`) non compare mai nei grafici.
+- Rotture: CIN 2025 per Roma e Italia (linea rossa), Lazio 2022, flag Eurostat b 2012 (NUTS2/paesi), BER 2020 (aeroporti);
+  piattaforme senza Tripadvisor dal 2025 (`is_coverage_change`, linea rossa). Ultimo anno provvisorio: area ocra.
+- Rapporto piattaforme / esercizi ricettivi: confronto, non quota (le due statistiche si sovrappongono).
 
 ## Annotazioni dei dati
 

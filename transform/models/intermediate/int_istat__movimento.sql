@@ -10,7 +10,6 @@
 {% set reclass = var('reclass_break_year') %}
 {% set imp_start = var('imputed_start_year') %}
 {% set imp_end = var('imputed_end_year') %}
-{% set prov_from = var('first_provisional_year') %}
 
 with
 
@@ -138,6 +137,11 @@ flagged as (
     left join mercati mk on mk.codice_mercato = u.market_code
 ),
 
+-- ultimo anno di ciascun dataset annuale: è provvisorio finché Istat non pubblica l'anno successivo
+last_years as (
+    select dataset, max(year) as last_year from unioned where period_type = 'anno' group by dataset
+),
+
 rules as (
     select
         f.*,
@@ -185,9 +189,13 @@ select
     t.territory_level = 'provincia' and f.dataset in ('sdmx_annuale', 'sdmx_mensile')
         and f.year between {{ imp_start }} and {{ imp_end }}                       as is_imputed,
     f.is_repeated_value,
-    -- provvisorio: obs_status 'p' oppure anno >= first_provisional_year (regola documentata in docs/fonti.md)
-    coalesce(f.obs_status = 'p', false) or f.year >= {{ prov_from }}               as is_provisional,
+    -- provvisorio: obs_status 'p', oppure ultimo anno del dataset annuale; per i mensili, i mesi dell'ultimo anno
+    -- annuale pubblicato e quelli successivi (non ancora coperti da un dato annuale definitivo)
+    coalesce(f.obs_status = 'p', false) or f.year >= ly.last_year                  as is_provisional,
     f.fonte,
     f.snapshot_date
 from rules f
 join territori t on t.territory_code = f.territory_code
+left join last_years ly
+  on ly.dataset = case f.dataset when 'sdmx_mensile' then 'sdmx_annuale'
+                                 when 'comunale_mensile' then 'comunale_annuale' else f.dataset end

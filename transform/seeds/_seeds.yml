@@ -131,3 +131,90 @@ seeds:
         tests: [not_null]
       - name: disponibile_dal
       - name: somma_figli_valida
+
+  - name: capitali
+    description: >
+      Mappa dei territori Eurostat per il confronto di Roma con le capitali europee (sezioni Altro 3, 3c2, 5b).
+      Una riga = capitale × livello (citta, nuts3, nuts2, paese, aeroporti, ue27) × ambito (presenze = tour_occ_*,
+      piattaforme = tour_ce_*, aeroporti = avia_paoa) × codice Eurostat × periodo di validità [valid_from, valid_to]
+      (valid_to vuoto = ancora valido). Se più codici sono validi nello stesso anno per la stessa capitale, livello e
+      ambito, i loro valori sono SOMMATI in int_eurostat__capitals (Lisbona PT1A0 + PT1B0 dal 2023 per le presenze e
+      dal 2024 per le piattaforme; aeroporti di Roma, Parigi e Berlino). `area_id` identifica l'area geografica: è
+      uguale per codici diversi che coprono lo stesso territorio (PT170 = PT1A0 + PT1B0), così i confronti tra
+      dataset usano l'area e non la stringa dei codici. `descrizione` dice cosa copre il territorio;
+      `equivalente_citta` = true se coincide con il comune. `livello_confronto` = true per il territorio più omogeneo
+      di ogni capitale (Roma IT001C, Parigi FR101, Berlino DE001C, Vienna AT001C, Lisbona PT001C greater city,
+      Madrid ES300 Comunidad), con la spiegazione in `nota_confronto`. `escluso_dal_confronto` = true per Madrid città
+      (ES001C, presenze), il cui dato è incoerente (`nota_qualita`). Rotture e note di serie: seed eventi_serie_eurostat.
+    config:
+      column_types:
+        valid_from: integer
+        valid_to: integer
+        equivalente_citta: boolean
+        livello_confronto: boolean
+        escluso_dal_confronto: boolean
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [ambito, codice_eurostat, valid_from]
+    columns:
+      - name: capitale
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Roma", "Parigi", "Madrid", "Berlino", "Lisbona", "Vienna", "UE27"]
+      - name: paese
+        tests: [not_null]
+      - name: livello
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["citta", "nuts3", "nuts2", "paese", "aeroporti", "ue27"]
+      - name: ambito
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["presenze", "piattaforme", "aeroporti"]
+      - name: codice_eurostat
+        tests: [not_null]
+      - name: valid_from
+        tests: [not_null]
+      - name: area_id
+        tests: [not_null]
+      - name: descrizione
+        tests: [not_null]
+      - name: equivalente_citta
+        tests: [not_null]
+      - name: livello_confronto
+        tests: [not_null]
+      - name: escluso_dal_confronto
+        tests: [not_null]
+
+  - name: eventi_serie_eurostat
+    description: >
+      Eventi che interrompono o modificano le serie Eurostat delle capitali, per capitale × livello × ambito × anno
+      ("tutte" / "tutti" = tutte le capitali / tutti i livelli). `tipo`: rottura (diventa is_series_break: CIN 2025 per
+      Roma e Italia, coerente con i marts Istat; Lazio 2022; BER 2020), cambio_codice (stesso territorio con codici
+      nuovi, solo nota: Lisbona), cambio_copertura (piattaforme senza Tripadvisor dal 2025, nota leggera), nota
+      (avvertenza sul denominatore, es. UE27 2025 che include il nuovo segmento italiano).
+    config:
+      column_types:
+        anno: integer
+    tests:
+      - unique_combination:
+          arguments:
+            columns: [capitale, livello, ambito, anno, tipo]
+    columns:
+      - name: anno
+        tests: [not_null]
+      - name: tipo
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["rottura", "cambio_codice", "cambio_copertura", "nota"]
+      - name: motivo
+        tests: [not_null]
