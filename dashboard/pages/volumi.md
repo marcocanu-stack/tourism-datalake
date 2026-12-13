@@ -4,6 +4,12 @@ sidebar_position: 2
 description: Presenze, arrivi e permanenza media annuali per territorio e mercato, con numeri indice.
 ---
 
+<script>
+    // Menu "Mercati" da mostrare: il comune ha solo italiani / stranieri.
+    const menuAttivo = (inp) =>
+        inp?.territorio === '058091' || !inp?.livello?.value || inp.livello.value === 'residenza' ? 'residenza' : inp.livello.value;
+</script>
+
 ```sql meta
 select max(snapshot_date) as snapshot_date from gold.mart_annual_volumes
 ```
@@ -77,17 +83,59 @@ from base
 order by presenze_ultimo desc nulls last
 ```
 
-<!-- Tutti selezionati all'avvio: un defaultValue calcolato da un'altra query viene letto prima che la query
-     risponda e il menu resta vuoto (la pagina rimane in "loading"). La query `serie` mostra comunque
-     al massimo 8 mercati, i primi per presenze dell'ultimo anno. -->
-<Dropdown
-    data={mercati_livello}
-    name=mercati
-    value=market_name
-    title="Mercati (max 8)"
-    multiple=true
-    selectAllByDefault=true
-/>
+```sql mercati_menu
+-- Opzioni dei menu "Mercati", uno per livello (elenchi fissi della provincia; per il comune vale il menu
+-- italiani / stranieri, con gli stessi mercati). Ordinati per presenze dell'ultimo anno.
+with v as (
+    select market_code, market_name, market_level,
+           max(nights) filter (where year = (select max(year) from gold.mart_annual_volumes)) as presenze_ultimo
+    from gold.mart_annual_volumes where territory_code = '058'
+    group by all
+)
+select 'residenza' as menu, * from v where market_code in ('WORLD', 'IT', 'WRL_X_ITA')
+union all
+select 'aggregato_variabile', * from v where market_code in ('EU', 'EUR_NEU')
+union all
+select market_level, * from v where market_level in ('paese', 'gruppo', 'regione_dettaglio', 'paese_dettaglio')
+```
+
+<!-- Un menu per livello, tutti montati e uno solo visibile: ognuno ha un elenco fisso e conserva la propria
+     scelta, così al cambio di livello non resta la selezione del livello precedente (con un solo menu
+     a opzioni variabili Evidence la conserva). Tutti selezionati all'avvio: un defaultValue calcolato da
+     un'altra query lascia la pagina in "loading". La query `serie` mostra comunque al massimo 8 mercati,
+     i primi per presenze dell'ultimo anno. -->
+<div style:display={menuAttivo(inputs) === 'residenza' ? null : 'none'}>
+<Dropdown data={mercati_menu} where="menu = 'residenza'" name=mercati_residenza value=market_name order="presenze_ultimo desc" title="Mercati (max 8)" multiple=true selectAllByDefault=true/>
+</div>
+<div style:display={menuAttivo(inputs) === 'paese' ? null : 'none'}>
+<Dropdown data={mercati_menu} where="menu = 'paese'" name=mercati_paese value=market_name order="presenze_ultimo desc" title="Mercati (max 8)" multiple=true selectAllByDefault=true/>
+</div>
+<div style:display={menuAttivo(inputs) === 'gruppo' ? null : 'none'}>
+<Dropdown data={mercati_menu} where="menu = 'gruppo'" name=mercati_gruppo value=market_name order="presenze_ultimo desc" title="Mercati (max 8)" multiple=true selectAllByDefault=true/>
+</div>
+<div style:display={menuAttivo(inputs) === 'aggregato_variabile' ? null : 'none'}>
+<Dropdown data={mercati_menu} where="menu = 'aggregato_variabile'" name=mercati_aggregato_variabile value=market_name order="presenze_ultimo desc" title="Mercati (max 8)" multiple=true selectAllByDefault=true/>
+</div>
+<div style:display={menuAttivo(inputs) === 'regione_dettaglio' ? null : 'none'}>
+<Dropdown data={mercati_menu} where="menu = 'regione_dettaglio'" name=mercati_regione_dettaglio value=market_name order="presenze_ultimo desc" title="Mercati (max 8)" multiple=true selectAllByDefault=true/>
+</div>
+<div style:display={menuAttivo(inputs) === 'paese_dettaglio' ? null : 'none'}>
+<Dropdown data={mercati_menu} where="menu = 'paese_dettaglio'" name=mercati_paese_dettaglio value=market_name order="presenze_ultimo desc" title="Mercati (max 8)" multiple=true selectAllByDefault=true/>
+</div>
+
+```sql mercati_scelti
+-- Mercati scelti nel menu del livello attivo.
+select market_code, market_name, rango_ultimo from ${mercati_livello}
+where case
+    when '${inputs.territorio}' = '058091' or '${inputs.livello.value}' in ('residenza', '') then market_name in ${inputs.mercati_residenza.value}
+    when '${inputs.livello.value}' = 'paese' then market_name in ${inputs.mercati_paese.value}
+    when '${inputs.livello.value}' = 'gruppo' then market_name in ${inputs.mercati_gruppo.value}
+    when '${inputs.livello.value}' = 'aggregato_variabile' then market_name in ${inputs.mercati_aggregato_variabile.value}
+    when '${inputs.livello.value}' = 'regione_dettaglio' then market_name in ${inputs.mercati_regione_dettaglio.value}
+    when '${inputs.livello.value}' = 'paese_dettaglio' then market_name in ${inputs.mercati_paese_dettaglio.value}
+    else false
+  end
+```
 
 {#if inputs.territorio === '058' && inputs.livello.value === 'aggregato_variabile'}
 <Alert status="warning">
@@ -114,8 +162,7 @@ from gold.mart_annual_volumes v
 where v.territory_code = '${inputs.territorio}'
   and v.market_code in (
       -- al massimo 8 serie (regola del tema): i primi 8 scelti per presenze dell'ultimo anno
-      select market_code from ${mercati_livello}
-      where market_name in ${inputs.mercati.value}
+      select market_code from ${mercati_scelti}
       order by rango_ultimo limit 8
   )
 order by v.year
@@ -285,7 +332,7 @@ from lg, br, n where n.n_stay >= 2 and lg.market_code <> br.market_code
 ## Numeri indice: turisti e permanenza (2019 = 100)
 
 ```sql scelta_indice
-select market_code, market_name from ${mercati_livello} where market_name in ${inputs.mercati.value} order by rango_ultimo
+select market_code, market_name from ${mercati_scelti} order by rango_ultimo
 ```
 
 <!-- Valore = codice del mercato (nessun apostrofo, es. "Stati Uniti d'America", che romperebbe le query). -->

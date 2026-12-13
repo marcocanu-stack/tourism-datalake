@@ -114,6 +114,7 @@ from ${contributi_mercati}
     y=contributo
     series=segno
     swapXY=true
+    echartsOptions={{grid: {left: 24}}}
     sort=false
     yFmt="+0.0%;-0.0%"
     labels=true

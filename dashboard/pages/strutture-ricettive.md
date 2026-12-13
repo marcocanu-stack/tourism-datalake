@@ -24,7 +24,7 @@ select year, cluster, accommodation_macro, nights, arrivals, average_stay, clust
        nights_index, index_crosses_break, index_break_reason, cluster_growth_rate, total_growth_rate,
        growth_contribution, is_series_break, series_break_reason, is_total_series_break,
        is_imputed, is_change_imputed, is_provisional,
-       year::int::varchar as anno,
+       '''' || lpad((year::int % 100)::varchar, 2, '0') as anno,
        case cluster when '4-5 stelle' then 1 when '1-3 stelle' then 2 when 'locazioni' then 3
                     when 'open-air' then 4 else 5 end as ordine
 from gold.mart_accommodation_clusters
@@ -57,7 +57,7 @@ select
 Nel <Value data={sintesi} column=anno fmt="0"/> il cluster <Value data={sintesi} column=primo_cluster/> raccoglie il <Value data={sintesi} column=prima_quota fmt="0%"/> delle presenze; fino al <Value data={sintesi} column=anno_confronto fmt="0"/> (ultimo anno con indici tutti confrontabili) il cluster cresciuto di più dal 2019 è <Value data={sintesi} column=cluster_crescita/> (indice <Value data={sintesi} column=indice_crescita fmt="0"/>, 2019 = 100).
 
 ```sql rotture
-select year, year::int::varchar as anno, string_agg(distinct
+select year, '''' || lpad((year::int % 100)::varchar, 2, '0') as anno, string_agg(distinct
     case when series_break_reason like 'CIN%' then 'CIN'
          when series_break_reason like 'Riclass%' then 'riclassificazione'
          when series_break_reason like 'B&B%' then 'B&B separati'
@@ -77,11 +77,11 @@ select min(year) - 0.5 as inizio, max(year) + 0.5 as fine from ${cluster} where 
 
 ```sql imputati_cat
 -- Stessi intervalli per i grafici a barre (asse per categorie: estremi = etichette degli anni).
-select min(year)::int::varchar as inizio, max(year)::int::varchar as fine from ${cluster} where is_imputed having count(*) > 0
+select '''' || lpad((min(year)::int % 100)::varchar, 2, '0') as inizio, '''' || lpad((max(year)::int % 100)::varchar, 2, '0') as fine from ${cluster} where is_imputed having count(*) > 0
 ```
 
 ```sql provvisori_cat
-select min(year)::int::varchar as inizio, max(year)::int::varchar as fine from ${cluster} where is_provisional having count(*) > 0
+select '''' || lpad((min(year)::int % 100)::varchar, 2, '0') as inizio, '''' || lpad((max(year)::int % 100)::varchar, 2, '0') as fine from ${cluster} where is_provisional having count(*) > 0
 ```
 
 ## Presenze per cluster ricettivo
@@ -219,7 +219,7 @@ select * from ${cluster} where year >= 2016
 ```
 
 ```sql rotture_totale
-select distinct year::int::varchar as anno from ${cluster} where is_total_series_break and year >= 2016
+select distinct '''' || lpad((year::int % 100)::varchar, 2, '0') as anno from ${cluster} where is_total_series_break and year >= 2016
 ```
 
 <BarChart

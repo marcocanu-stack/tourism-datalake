@@ -26,7 +26,7 @@ select max(snapshot_date) as snapshot_date from (
 -- Piattaforme per capitale, un solo livello alla volta. Colore fisso per capitale (THEME.md).
 select s.*,
     capital as nome,
-    case when equivalent_to_city then capital || ' (comune)' else capital || ' (' || regexp_replace(regexp_replace(territory_description, ' = .*$', ''), ' [(].*$', '') || ')' end as etichetta,
+    case when equivalent_to_city then capital || ' (comune)' else capital || ' (' || regexp_replace(regexp_replace(regexp_replace(territory_description, ' = .*$', ''), ' [(].*$', ''), ' (di|de|of) [^ ]+$', '') || ')' end as etichetta,
     case capital when 'Roma' then 'serie-1' when 'Parigi' then 'serie-2' when 'Madrid' then 'serie-3' when 'Berlino' then 'serie-4' when 'Lisbona' then 'serie-5' when 'Vienna' then 'serie-6' else 'serie-grigio' end as colore,
     case capital when 'Roma' then 1 when 'Parigi' then 2 when 'Madrid' then 3 when 'Berlino' then 4 when 'Lisbona' then 5 when 'Vienna' then 6 else 7 end as ordine_capitale,
     -- rapporto nascosto dove il denominatore è escluso dal confronto (Madrid città)

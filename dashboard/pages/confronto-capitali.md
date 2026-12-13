@@ -32,7 +32,7 @@ select t.*,
     case when level = 'paese' then territory_description else capital end as nome,
     case when level = 'paese' then territory_description
          when equivalent_to_city then capital || ' (comune)'
-         else capital || ' (' || regexp_replace(regexp_replace(territory_description, ' = .*$', ''), ' [(].*$', '') || ')' end as etichetta,
+         else capital || ' (' || regexp_replace(regexp_replace(regexp_replace(territory_description, ' = .*$', ''), ' [(].*$', ''), ' (di|de|of) [^ ]+$', '') || ')' end as etichetta,
     case capital when 'Roma' then 'serie-1' when 'Parigi' then 'serie-2' when 'Madrid' then 'serie-3' when 'Berlino' then 'serie-4' when 'Lisbona' then 'serie-5' when 'Vienna' then 'serie-6' else 'serie-grigio' end as colore,
     case capital when 'Roma' then 1 when 'Parigi' then 2 when 'Madrid' then 3 when 'Berlino' then 4 when 'Lisbona' then 5 when 'Vienna' then 6 else 7 end as ordine_capitale
 from gold.mart_capitals_tourism t
@@ -117,6 +117,7 @@ from ${cap} where year = (select max(year) from ${cap})
     y=nights
     series=evidenza
     swapXY=true
+    echartsOptions={{grid: {left: 24}}}
     sort=false
     yFmt='#,##0.0,,"mln"'
     labels=true
@@ -267,7 +268,7 @@ from su, b where su.year > b.base
 select t.*,
     case when level = 'paese' then territory_description else capital end as nome,
     case when level = 'paese' then territory_description
-         else capital || ' (' || regexp_replace(regexp_replace(territory_description, ' = .*$', ''), ' [(].*$', '') || ')' end as etichetta,
+         else capital || ' (' || regexp_replace(regexp_replace(regexp_replace(territory_description, ' = .*$', ''), ' [(].*$', ''), ' (di|de|of) [^ ]+$', '') || ')' end as etichetta,
     case capital when 'Roma' then 'serie-1' when 'Parigi' then 'serie-2' when 'Madrid' then 'serie-3' when 'Berlino' then 'serie-4' when 'Lisbona' then 'serie-5' when 'Vienna' then 'serie-6' else 'serie-grigio' end as colore
 from gold.mart_capitals_tourism t
 where level = case when coalesce(nullif('${inputs.livello}', ''), 'preferita') = 'paese' then 'paese' else 'nuts2' end

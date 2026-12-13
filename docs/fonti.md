@@ -216,6 +216,12 @@ anno intero) e `month` è il suo numero (nullo per `TOTAL`); lì `freq` vale `A`
 - Marts: `mart_capitals_tourism`, `mart_capitals_short_stay`, `mart_capitals_short_stay_monthly`,
   `mart_rome_market_share`, `mart_capitals_air_passengers`.
 
+### Decisioni del cliente (2026-12-13)
+- Serie di confronto preferita accettata così com'è, compresi i territori più ampi della città per Madrid
+  (Comunidad, `ES300`) e Lisbona (greater city, `PT001C`).
+- Base dei numeri indice per città e NUTS3: 2023 = 100 (confermata).
+- Il dato anomalo di Madrid città (`ES001C`) non viene segnalato a Eurostat: resta escluso dal confronto con la nota.
+
 ### Dataset scartati
 - `tour_occ_arn3` (arrivi NUTS3): non esiste (404 "not available for dissemination"). Gli arrivi ci sono solo per
   NUTS2 (`tour_occ_arn2`) e paese (`tour_occ_arnat`): **la permanenza media si calcola a livello NUTS2 o paese, non NUTS3/città**.
